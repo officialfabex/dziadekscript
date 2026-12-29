@@ -60,12 +60,12 @@
 </head>
 <body>
 <header>
-  <h1><img src="dziadekscriptlogo.png" alt="DziadekScript"></h1>
+  <h1><img src="/dziadekscriptlogo.png" alt="DziadekScript"></h1>
 </header>
 <nav>
   <button data-page="program" aria-pressed="true">Programuj</button>
   <button data-page="docs" aria-pressed="false">Dokumentacja</button>
-  <button data-page="changelog" aria-pressed="false">Changelog</button>
+  <button data-page="changelog" aria-pressed="false">Dziennik zmian</button>
   <button data-page="community" aria-pressed="false">Społeczność</button>
 </nav>
 <main id="program">
@@ -207,7 +207,7 @@ chomik kolko koniec</pre>
     const parts = split(source);
     if (!parts) {
       if (/^["„”“'].*["”“']$/.test(source)) return source.slice(1, -1);
-      throw new Error("nie rozumiem wartości \"" + source + "\"");
+      throw new Error("dziadek nie rozumie wartości \"" + source + "\"");
     }
     const sum = [single(parts[0])];
     for (let i = 1; i < parts.length; i += 2) {
@@ -351,7 +351,7 @@ chomik kolko koniec</pre>
       }
 
       const command = commands.find(c => c.pattern.test(line));
-      if (!command) fail(number, "nie rozumiem \"" + line + "\"");
+      if (!command) fail(number, "dziadek nie rozumie \"" + line + "\"");
       const args = line.match(command.pattern).slice(1);
       body.push({ line: number, run: () => command.run(...args) });
     });
@@ -421,7 +421,7 @@ chomik kolko koniec</pre>
   updateNumbers();
 
   // zakładki
-  const ADDRESSES = { program: "", docs: "#dokumentacja", changelog: "#changelog", community: "#spolecznosc" };
+  const ADDRESSES = { program: "/", docs: "/documentation", changelog: "/changelog", community: "/community" };
   const tabs = document.querySelectorAll("nav button");
   tabs.forEach(tab => tab.onclick = () => {
     closePlay();
@@ -577,14 +577,16 @@ chomik kolko koniec</pre>
   let opened; // otwarty kafelek
 
   // zmienia adres na górze bez przeładowania strony
-  function setAddress(hash) {
-    history.replaceState(null, "", location.href.split("#")[0] + hash);
+  function setAddress(path) {
+    try {
+      history.replaceState(null, "", path);
+    } catch {} // np. plik otwarty z dysku, wtedy adres zostaje bez zmian
   }
 
   function openPlay(script) {
     stop();
     opened = script;
-    setAddress("#id=" + script.nr);
+    setAddress("/id=" + script.nr);
     console.log("id wpisu:", script.id);
     playing = script.code;
     output = $("playOutput");
@@ -595,7 +597,7 @@ chomik kolko koniec</pre>
   }
 
   function closePlay() {
-    if (location.hash.startsWith("#id=")) setAddress("");
+    if (location.pathname.startsWith("/id=")) setAddress(ADDRESSES.community);
     stop();
     output = programOutput;
     $("play").hidden = true;
@@ -633,7 +635,7 @@ chomik kolko koniec</pre>
 
   // krótki link z numerem kodu, np. ...#id=1
   $("share").onclick = async () => {
-    const link = location.href.split("#")[0] + "#id=" + opened.nr;
+    const link = location.origin + "/id=" + opened.nr;
     try {
       await navigator.clipboard.writeText(link);
       flash("share", "Skopiowano");
@@ -645,16 +647,18 @@ chomik kolko koniec</pre>
   const loading = loadScripts(); // tylko raz, ponownie dopiero po odświeżeniu strony
 
   async function openLink() {
-    const match = location.hash.match(/^#id=(\d+)$/);
-    if (!match) { // link do zakładki, np. ...#dokumentacja
-      const page = Object.keys(ADDRESSES).find(name => ADDRESSES[name] === location.hash);
+    // stare linki z # (np. ...#id=1) też działają
+    const path = location.hash ? "/" + location.hash.slice(1) : location.pathname.replace(/(.)\/$/, "$1");
+    const match = path.match(/^\/id=(\d+)$/);
+    if (!match) {
+      const page = Object.keys(ADDRESSES).find(name => ADDRESSES[name] === path);
       if (page) document.querySelector('nav button[data-page="' + page + '"]').click();
       return;
     }
     document.querySelector('nav button[data-page="community"]').click();
-    setAddress(match[0]);
+    setAddress(path);
     await loading;
-    if (location.hash !== match[0]) return; // w międzyczasie ktoś przeszedł gdzie indziej
+    if (location.pathname !== path) return; // w międzyczasie ktoś przeszedł gdzie indziej
     const script = loaded.find(s => s.nr === Number(match[1]));
     if (script) openPlay(script);
     else {
