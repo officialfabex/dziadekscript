@@ -50,6 +50,7 @@
   dialog label { display: block; margin-bottom: 12px; }
   dialog input { display: block; width: 100%; background: #000; color: #fff; border: 1px solid #fff; padding: 6px 8px; font: inherit; }
   #formError { color: #f33; min-height: 24px; }
+  .tile small.version { font-size: 10px; }
   @media (max-width: 600px) {
     main { flex-direction: column; }
     section + section { border-left: 0; border-top: 1px solid #fff; }
@@ -71,14 +72,7 @@
     <h2>Kod</h2>
     <div class="editor">
     <div id="numbers" aria-hidden="true"></div>
-    <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Kod">zmiennum tajna = hazard(1, 5)
-zmiennum strzal = dziadek_pyta("Zgadnij liczbę od 1 do 5")
-
-jeżeli strzal = tajna
-przemów("Brawo!")
-nie_lubi
-przemów("Pudło, to było " + tajna)
-jeżeli koniec</textarea>
+    <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Kod"></textarea>
     </div>
   </section>
   <section>
@@ -151,6 +145,7 @@ chomik kolko koniec</pre>
   <button id="publish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg><span>Upublicznij</span></button>
 </footer>
 <script>
+  const VERSION = "1.0"; // aktualna wersja DziadekScript
   const code = document.getElementById("code");
   let output = document.getElementById("output"); // tu trafia przemów()
   let currentRun = 0;   // numer uruchomienia, pozwala przerwać poprzednie
@@ -490,6 +485,10 @@ chomik kolko koniec</pre>
         tile.textContent = script.title;
         author.textContent = script.author;
         tile.appendChild(author);
+        const version = document.createElement("small");
+        version.className = "version";
+        version.textContent = "DziadekScript " + (script.version || "1.0");
+        tile.appendChild(version);
         tile.onclick = () => openPlay(script);
         return tile;
       }));
@@ -528,7 +527,7 @@ chomik kolko koniec</pre>
     if (title.length < 3 || title.length > 35) return fail("Tytuł: od 3 do 35 znaków.");
     if (!code.value.trim() || code.value.length > 10000) return fail("Kod: od 1 do 10000 znaków.");
     try {
-      localStorage.setItem("dziadek-scripts", JSON.stringify([{ author, title, code: code.value }, ...saved()]));
+      localStorage.setItem("dziadek-scripts", JSON.stringify([{ author, title, code: code.value, version: VERSION }, ...saved()]));
       $("dialog").close();
       $("title").value = "";
       flash("publish", "Opublikowano");
