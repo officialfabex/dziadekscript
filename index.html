@@ -424,7 +424,6 @@ chomik kolko koniec</pre>
   const tabs = document.querySelectorAll("nav button");
   tabs.forEach(tab => tab.onclick = () => {
     closePlay();
-    if (tab.dataset.page === "community") loadScripts();
     tabs.forEach(t => {
       t.setAttribute("aria-pressed", t === tab);
       document.getElementById(t.dataset.page).hidden = t !== tab;
@@ -631,6 +630,7 @@ chomik kolko koniec</pre>
   }
   window.addEventListener("hashchange", openLink);
   openLink();
+  loadScripts(); // tylko raz, ponownie dopiero po odświeżeniu strony
 
   // Ctrl + Enter też uruchamia
   code.addEventListener("keydown", e => {
