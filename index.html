@@ -145,6 +145,7 @@ chomik kolko koniec</pre>
   <button id="paste"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg><span>Wklej kod</span></button>
   <button id="publish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg><span>Upublicznij</span></button>
 </footer>
+<script src="https://cdn.jsdelivr.net/npm/nostr-tools@2.26.1/lib/nostr.bundle.js"></script>
 <script>
   const VERSION = "1.0"; // aktualna wersja DziadekScript
   const code = document.getElementById("code");
@@ -468,17 +469,72 @@ chomik kolko koniec</pre>
   const programOutput = output;
   let playing = ""; // kod otwartego kafelka
 
-  // kody zapisują się w tej przeglądarce, bez serwera
-  function saved() {
-    try { return JSON.parse(localStorage.getItem("dziadek-scripts")) || []; }
-    catch { return []; }
+  // Publiczna Społeczność: darmowe przekaźniki Nostr, bez konta i konfiguracji
+  const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
+  const KIND = 1573;
+  const TAG = "dziadekscript-kody";
+  const HIDDEN = []; // id wpisów, których strona ma nie pokazywać
+
+  // łączy się z przekaźnikiem, wysyła wiadomość i czeka, aż handle() zwróci true
+  function talk(url, message, handle) {
+    return new Promise((resolve, reject) => {
+      const socket = new WebSocket(url);
+      const end = ok => {
+        clearTimeout(limit);
+        socket.close();
+        ok ? resolve() : reject(new Error("brak odpowiedzi"));
+      };
+      const limit = setTimeout(() => end(false), 6000);
+      socket.onopen = () => socket.send(JSON.stringify(message));
+      socket.onerror = () => end(false);
+      socket.onmessage = e => {
+        try {
+          const result = handle(JSON.parse(e.data));
+          if (result !== undefined) end(result);
+        } catch {}
+      };
+    });
   }
 
-  function loadScripts() {
-      const scripts = saved();
-      $("status").textContent = scripts.length
-        ? "Kody zapisane w tej przeglądarce. Innym wyślesz je przez „Kopiuj link”."
-        : "Nie ma jeszcze żadnych kodów. Opublikuj pierwszy!";
+  // wystarczy, że jeden przekaźnik przyjmie wpis
+  async function publishScript(script) {
+    const event = NostrTools.finalizeEvent({
+      kind: KIND,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [["t", TAG]],
+      content: JSON.stringify(script)
+    }, NostrTools.generateSecretKey());
+    await Promise.any(RELAYS.map(url => talk(url, ["EVENT", event], m => {
+      if (m[0] === "OK" && m[1] === event.id) return m[2];
+    })));
+  }
+
+  const fits = (text, min, max) => typeof text === "string" && text.trim().length >= min && text.length <= max;
+
+  async function fetchScripts() {
+    const found = new Map();
+    let answered = 0;
+    const request = ["REQ", "kody", { kinds: [KIND], "#t": [TAG], limit: 100 }];
+    await Promise.allSettled(RELAYS.map(url => talk(url, request, m => {
+      if (m[0] === "EOSE") { answered++; return true; }
+      if (m[0] !== "EVENT") return;
+      const event = m[2];
+      if (HIDDEN.includes(event.id) || !NostrTools.verifyEvent(event)) return;
+      const { author, title, code, version } = JSON.parse(event.content);
+      if (fits(author, 3, 20) && fits(title, 3, 35) && fits(code, 1, 10000)) {
+        found.set(event.id, { id: event.id, time: event.created_at, author, title, code, version: String(version || "1.0").slice(0, 10) });
+      }
+    })));
+    if (!answered && !found.size) throw new Error("serwery nie odpowiadają");
+    return [...found.values()].sort((a, b) => b.time - a.time);
+  }
+
+  async function loadScripts() {
+    $("tiles").textContent = "";
+    $("status").textContent = "Wczytywanie...";
+    try {
+      const scripts = await fetchScripts();
+      $("status").textContent = scripts.length ? "" : "Nie ma jeszcze żadnych kodów. Opublikuj pierwszy!";
       $("tiles").replaceChildren(...scripts.map(script => {
         const tile = document.createElement("button");
         const author = document.createElement("small");
@@ -493,13 +549,17 @@ chomik kolko koniec</pre>
         tile.onclick = () => openPlay(script);
         return tile;
       }));
+    } catch (error) {
+      $("status").textContent = "Nie udało się wczytać: " + error.message;
+    }
   }
 
   let opened; // otwarty kafelek
 
   function openPlay(script) {
     stop();
-    opened = script;
+    opened = { author: script.author, title: script.title, code: script.code, version: script.version };
+    console.log("id wpisu:", script.id);
     playing = script.code;
     output = $("playOutput");
     output.textContent = "";
@@ -527,14 +587,17 @@ chomik kolko koniec</pre>
     if (author.length < 3 || author.length > 20) return fail("Autor: od 3 do 20 znaków.");
     if (title.length < 3 || title.length > 35) return fail("Tytuł: od 3 do 35 znaków.");
     if (!code.value.trim() || code.value.length > 10000) return fail("Kod: od 1 do 10000 znaków.");
+    $("send").disabled = true;
+    fail("");
     try {
-      localStorage.setItem("dziadek-scripts", JSON.stringify([{ author, title, code: code.value, version: VERSION }, ...saved()]));
+      await publishScript({ author, title, code: code.value, version: VERSION });
       $("dialog").close();
       $("title").value = "";
       flash("publish", "Opublikowano");
     } catch {
-      fail("Nie udało się zapisać w przeglądarce.");
+      fail("Nie udało się opublikować. Spróbuj ponownie.");
     }
+    $("send").disabled = false;
   };
 
   // link z kodem w środku (po znaku #)
