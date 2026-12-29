@@ -472,6 +472,7 @@ chomik kolko koniec</pre>
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom"];
   const KIND = 1573;
   const TAG = "dziadekscript-kody";
+  const MAX_LINES = 5000;
   const HIDDEN = []; // id wpisów, których strona ma nie pokazywać
 
   // łączy się z przekaźnikiem, wysyła wiadomość i czeka, aż handle() zwróci true
@@ -523,7 +524,7 @@ chomik kolko koniec</pre>
       const event = m[2];
       if (HIDDEN.includes(event.id) || !NostrTools.verifyEvent(event)) return;
       const { author, title, code, version } = JSON.parse(event.content);
-      if (fits(author, 3, 20) && fits(title, 3, 35) && fits(code, 1, 10000)) {
+      if (fits(author, 3, 20) && fits(title, 3, 35) && fits(code, 1, Infinity) && code.split("\n").length <= MAX_LINES) {
         found.set(event.id, { id: event.id, time: event.created_at, author, title, code, version: String(version || "1.0").slice(0, 10) });
       }
     })));
@@ -589,7 +590,7 @@ chomik kolko koniec</pre>
     const fail = message => { $("formError").textContent = message; };
     if (author.length < 3 || author.length > 20) return fail("Autor: od 3 do 20 znaków.");
     if (title.length < 3 || title.length > 35) return fail("Tytuł: od 3 do 35 znaków.");
-    if (!code.value.trim() || code.value.length > 10000) return fail("Kod: od 1 do 10000 znaków.");
+    if (!code.value.trim() || code.value.split("\n").length > MAX_LINES) return fail("Kod: od 1 do " + MAX_LINES + " linijek.");
     $("send").disabled = true;
     fail("");
     try {
@@ -598,7 +599,9 @@ chomik kolko koniec</pre>
       $("title").value = "";
       flash("publish", "Opublikowano");
     } catch {
-      fail("Nie udało się opublikować. Spróbuj ponownie.");
+      fail(new Blob([code.value]).size > 60000
+        ? "Serwery nie przyjęły kodu, prawdopodobnie jest za duży."
+        : "Nie udało się opublikować. Spróbuj ponownie.");
     }
     $("send").disabled = false;
   };
