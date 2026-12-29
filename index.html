@@ -514,7 +514,7 @@ chomik kolko koniec</pre>
   async function fetchScripts() {
     const found = new Map();
     let answered = 0;
-    const request = ["REQ", "kody", { kinds: [KIND], "#t": [TAG], limit: 100 }];
+    const request = ["REQ", "kody", { kinds: [KIND], "#t": [TAG], limit: 500 }];
     // gdy odpowie pierwszy serwer, na resztę czekamy już tylko chwilę
     let enough;
     const firstAnswer = new Promise(done => { enough = done; });
@@ -522,22 +522,36 @@ chomik kolko koniec</pre>
       if (m[0] === "EOSE") { answered++; setTimeout(enough, 700); return true; }
       if (m[0] !== "EVENT") return;
       const event = m[2];
-      if (HIDDEN.includes(event.id) || !NostrTools.verifyEvent(event)) return;
-      const { author, title, code, version } = JSON.parse(event.content);
+      if (!NostrTools.verifyEvent(event)) return;
+      const { author, title, code, version, nr } = JSON.parse(event.content);
       if (fits(author, 3, 20) && fits(title, 3, 35) && fits(code, 1, Infinity) && code.split("\n").length <= MAX_LINES) {
-        found.set(event.id, { id: event.id, time: event.created_at, author, title, code, version: String(version || "1.0").slice(0, 10) });
+        found.set(event.id, { nr, id: event.id, time: event.created_at, author, title, code, version: String(version || "1.0").slice(0, 10) });
       }
     })));
     await Promise.race([all, firstAnswer]);
     if (!answered && !found.size) throw new Error("serwery nie odpowiadają");
-    return [...found.values()].sort((a, b) => b.time - a.time);
+    // numery: od najstarszego, pierwszy opublikowany kod to 1
+    const list = [...found.values()].sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+    const used = new Set();
+    let free = 1;
+    for (const script of list) {
+      if (!Number.isInteger(script.nr) || script.nr < 1 || used.has(script.nr)) {
+        while (used.has(free)) free++;
+        script.nr = free;
+      }
+      used.add(script.nr);
+    }
+    return list.filter(script => !HIDDEN.includes(script.id)).reverse();
   }
+
+  let loaded = []; // kody pobrane po wejściu na stronę
 
   async function loadScripts() {
     $("tiles").textContent = "";
     $("status").textContent = "Wczytywanie...";
     try {
       const scripts = await fetchScripts();
+      loaded = scripts;
       $("status").textContent = scripts.length ? "" : "Nie ma jeszcze żadnych kodów. Opublikuj pierwszy!";
       $("tiles").replaceChildren(...scripts.map(script => {
         const tile = document.createElement("button");
@@ -562,12 +576,12 @@ chomik kolko koniec</pre>
 
   function openPlay(script) {
     stop();
-    opened = { author: script.author, title: script.title, code: script.code, version: script.version };
+    opened = script;
     console.log("id wpisu:", script.id);
     playing = script.code;
     output = $("playOutput");
     output.textContent = "";
-    $("playTitle").textContent = script.title + " (" + script.author + ")";
+    $("playTitle").textContent = "#" + script.nr + " " + script.title + " (" + script.author + ")";
     $("community").hidden = true;
     $("play").hidden = false;
   }
@@ -594,7 +608,9 @@ chomik kolko koniec</pre>
     $("send").disabled = true;
     fail("");
     try {
-      await publishScript({ author, title, code: code.value, version: VERSION });
+      // świeża lista, żeby dać następny wolny numer
+      const nr = Math.max(0, ...(await fetchScripts()).map(script => script.nr)) + 1;
+      await publishScript({ nr, author, title, code: code.value, version: VERSION });
       $("dialog").close();
       $("title").value = "";
       flash("publish", "Opublikowano");
@@ -606,11 +622,9 @@ chomik kolko koniec</pre>
     $("send").disabled = false;
   };
 
-  // link z kodem w środku (po znaku #)
+  // krótki link z numerem kodu, np. ...#id=1
   $("share").onclick = async () => {
-    const bytes = new TextEncoder().encode(JSON.stringify(opened));
-    const data = btoa(Array.from(bytes, b => String.fromCharCode(b)).join(""));
-    const link = location.href.split("#")[0] + "#kod=" + encodeURIComponent(data);
+    const link = location.href.split("#")[0] + "#id=" + opened.nr;
     try {
       await navigator.clipboard.writeText(link);
       flash("share", "Skopiowano");
@@ -619,21 +633,19 @@ chomik kolko koniec</pre>
     }
   };
 
-  function openLink() {
-    if (!location.hash.startsWith("#kod=")) return;
-    try {
-      const binary = atob(decodeURIComponent(location.hash.slice(5)));
-      const script = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, c => c.charCodeAt(0))));
-      if (typeof script.code !== "string") return;
-      document.querySelector('nav button[data-page="community"]').click();
-      openPlay(script);
-    } catch {
-      print("Ten link jest uszkodzony.", true);
-    }
+  const loading = loadScripts(); // tylko raz, ponownie dopiero po odświeżeniu strony
+
+  async function openLink() {
+    const match = location.hash.match(/^#id=(\d+)$/);
+    if (!match) return;
+    document.querySelector('nav button[data-page="community"]').click();
+    await loading;
+    const script = loaded.find(s => s.nr === Number(match[1]));
+    if (script) openPlay(script);
+    else $("status").textContent = "Nie znaleziono kodu o id " + match[1] + ".";
   }
   window.addEventListener("hashchange", openLink);
   openLink();
-  loadScripts(); // tylko raz, ponownie dopiero po odświeżeniu strony
 
   // Ctrl + Enter też uruchamia
   code.addEventListener("keydown", e => {
