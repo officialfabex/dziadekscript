@@ -470,7 +470,7 @@ chomik kolko koniec</pre>
   let playing = ""; // kod otwartego kafelka
 
   // Publiczna Społeczność: darmowe przekaźniki Nostr, bez konta i konfiguracji
-  const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
+  const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://nostr.mom"];
   const KIND = 1573;
   const TAG = "dziadekscript-kody";
   const HIDDEN = []; // id wpisów, których strona ma nie pokazywać
@@ -484,7 +484,7 @@ chomik kolko koniec</pre>
         socket.close();
         ok ? resolve() : reject(new Error("brak odpowiedzi"));
       };
-      const limit = setTimeout(() => end(false), 6000);
+      const limit = setTimeout(() => end(false), 4000);
       socket.onopen = () => socket.send(JSON.stringify(message));
       socket.onerror = () => end(false);
       socket.onmessage = e => {
@@ -515,8 +515,11 @@ chomik kolko koniec</pre>
     const found = new Map();
     let answered = 0;
     const request = ["REQ", "kody", { kinds: [KIND], "#t": [TAG], limit: 100 }];
-    await Promise.allSettled(RELAYS.map(url => talk(url, request, m => {
-      if (m[0] === "EOSE") { answered++; return true; }
+    // gdy odpowie pierwszy serwer, na resztę czekamy już tylko chwilę
+    let enough;
+    const firstAnswer = new Promise(done => { enough = done; });
+    const all = Promise.allSettled(RELAYS.map(url => talk(url, request, m => {
+      if (m[0] === "EOSE") { answered++; setTimeout(enough, 700); return true; }
       if (m[0] !== "EVENT") return;
       const event = m[2];
       if (HIDDEN.includes(event.id) || !NostrTools.verifyEvent(event)) return;
@@ -525,6 +528,7 @@ chomik kolko koniec</pre>
         found.set(event.id, { id: event.id, time: event.created_at, author, title, code, version: String(version || "1.0").slice(0, 10) });
       }
     })));
+    await Promise.race([all, firstAnswer]);
     if (!answered && !found.size) throw new Error("serwery nie odpowiadają");
     return [...found.values()].sort((a, b) => b.time - a.time);
   }
