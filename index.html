@@ -421,6 +421,7 @@ chomik kolko koniec</pre>
   updateNumbers();
 
   // zakładki
+  const ADDRESSES = { program: "", docs: "#dokumentacja", changelog: "#changelog", community: "#spolecznosc" };
   const tabs = document.querySelectorAll("nav button");
   tabs.forEach(tab => tab.onclick = () => {
     closePlay();
@@ -430,6 +431,7 @@ chomik kolko koniec</pre>
     });
     const coding = tab.dataset.page === "program";
     document.getElementById("bar").hidden = !coding;
+    setAddress(ADDRESSES[tab.dataset.page]);
   });
 
   // kopiowanie i wklejanie kodu
@@ -574,9 +576,15 @@ chomik kolko koniec</pre>
 
   let opened; // otwarty kafelek
 
+  // zmienia adres na górze bez przeładowania strony
+  function setAddress(hash) {
+    history.replaceState(null, "", location.href.split("#")[0] + hash);
+  }
+
   function openPlay(script) {
     stop();
     opened = script;
+    setAddress("#id=" + script.nr);
     console.log("id wpisu:", script.id);
     playing = script.code;
     output = $("playOutput");
@@ -587,6 +595,7 @@ chomik kolko koniec</pre>
   }
 
   function closePlay() {
+    if (location.hash.startsWith("#id=")) setAddress("");
     stop();
     output = programOutput;
     $("play").hidden = true;
@@ -594,7 +603,7 @@ chomik kolko koniec</pre>
 
   $("playRun").onclick = () => run(playing);
   $("playStop").onclick = stop;
-  $("back").onclick = () => { closePlay(); $("community").hidden = false; };
+  $("back").onclick = () => { closePlay(); $("community").hidden = false; setAddress(ADDRESSES.community); };
 
   $("publish").onclick = () => { $("formError").textContent = ""; $("dialog").showModal(); };
   $("cancel").onclick = () => $("dialog").close();
@@ -637,12 +646,21 @@ chomik kolko koniec</pre>
 
   async function openLink() {
     const match = location.hash.match(/^#id=(\d+)$/);
-    if (!match) return;
+    if (!match) { // link do zakładki, np. ...#dokumentacja
+      const page = Object.keys(ADDRESSES).find(name => ADDRESSES[name] === location.hash);
+      if (page) document.querySelector('nav button[data-page="' + page + '"]').click();
+      return;
+    }
     document.querySelector('nav button[data-page="community"]').click();
+    setAddress(match[0]);
     await loading;
+    if (location.hash !== match[0]) return; // w międzyczasie ktoś przeszedł gdzie indziej
     const script = loaded.find(s => s.nr === Number(match[1]));
     if (script) openPlay(script);
-    else $("status").textContent = "Nie znaleziono kodu o id " + match[1] + ".";
+    else {
+      setAddress(ADDRESSES.community);
+      $("status").textContent = "Nie znaleziono kodu o id " + match[1] + ".";
+    }
   }
   window.addEventListener("hashchange", openLink);
   openLink();
