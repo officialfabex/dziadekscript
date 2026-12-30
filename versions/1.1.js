@@ -1,7 +1,7 @@
 // DziadekScript 1.1: sam język, bez wyglądu strony
 window.DziadekScript = window.DziadekScript || {};
 
- // strona podaje trzy rzeczy: wypisz tekst, zapytaj użytkownika, wyczyść output
+// strona podaje trzy rzeczy: wypisz tekst, zapytaj użytkownika, wyczyść output
 DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
   let currentRun = 0;   // numer uruchomienia, pozwala przerwać poprzednie
   let timer;
@@ -121,7 +121,7 @@ const redraw = () => {
     return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by ? 1 : 0;
   }
 
-  const TOKEN = /\\s*(?:(\\d+(?:[.,]\\d+)?)|(\"[^\"]*\"|'[^']*'|[„“”][^\"„“”]*[\"“”])|([\\p{L}_][\\p{L}\\p{N}_]*(?:\\.[\\p{L}\\p{N}]+)?)|([+\\-*\\/(),]))\\s*/uy;
+  const TOKEN = /\s*(?:(\d+(?:[.,]\d+)?)|("[^"]*"|'[^']*'|[„“”][^"„“”]*["“”])|([\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}\p{N}]+)?)|([+\-*\/(),]))\s*/uy;
 
   // funkcje, których można używać w działaniach; kąty są w stopniach
   const FUNCTIONS = {
@@ -156,7 +156,7 @@ const redraw = () => {
       const m = TOKEN.exec(source);
       if (!m) return null;
       // w nawiasie funkcji przecinek rozdziela wartości: hazard(1,6)
-      if (m[1]?.includes("," ) && calls[calls.length - 1]) {
+      if (m[1]?.includes(",") && calls[calls.length - 1]) {
         m[1] = m[1].split(",")[0];
         TOKEN.lastIndex = source.indexOf(",", position);
       }
@@ -238,7 +238,7 @@ const redraw = () => {
   // Liczy to, co w nawiasie lub po "="
   function value(source) {
     source = source.trim();
-    if (/^dziadek_pyta\\s*\\(/.test(source)) throw new Error("dziadek_pyta używaj tak: zmiennum x = dziadek_pyta(\"pytanie\")");
+    if (/^dziadek_pyta\s*\(/.test(source)) throw new Error("dziadek_pyta używaj tak: zmiennum x = dziadek_pyta(\"pytanie\")");
     // działanie czytamy tylko raz, potem bierzemy z pamięci
     let formula = formulas.get(source);
     if (formula === undefined) {
@@ -246,14 +246,14 @@ const redraw = () => {
       if (formulas.size < 20000) formulas.set(source, formula);
     }
     if (formula) return formula.run();
-    if (/^[\"„”“'].*[\"”“']$/.test(source)) return source.slice(1, -1);
+    if (/^["„”“'].*["”“']$/.test(source)) return source.slice(1, -1);
     throw new Error("nie rozumiem wartości \"" + source + "\"");
   }
 
   // Warunek, np. "wiek > 10"
   function check(condition) {
     // znaki w cudzysłowie, np. klawisz("="), nie są porównaniem
-    const masked = condition.replace(/\"[^\"]*\"|'[^']*'|„[^”“\"]*[”“\"]/g, t => "_".repeat(t.length));
+    const masked = condition.replace(/"[^"]*"|'[^']*'|„[^”“"]*[”“"]/g, t => "_".repeat(t.length));
     const match = masked.match(/^(.+?)(>=|<=|==|!=|>|<|=)(.+)$/);
     if (!match) return value(condition) === 1; // np. jeżeli klawisz("lewo")
     const operator = match[2];
@@ -268,7 +268,7 @@ const redraw = () => {
   // Tu dodajesz nowe komendy: wzór + co ma robić
   const commands = [
     {
-      pattern: /^stwórz\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*=\\s*kształt\\s*\\((.*)\\)$/u,
+      pattern: /^stwórz\s+([\p{L}_][\p{L}\p{N}_]*)\s*=\s*kształt\s*\((.*)\)$/u,
       run: (name, source) => {
         const list = args(source).map(value);
         const kolor = list.length % 2 ? color(list.pop()) : "#000";
@@ -277,7 +277,7 @@ const redraw = () => {
       }
     },
     {
-      pattern: /^rogi\\s*\\((.*)\\)$/,
+      pattern: /^rogi\s*\((.*)\)$/,
       run: source => {
         const [name, ...list] = args(source);
         const item = object(name);
@@ -287,7 +287,7 @@ const redraw = () => {
       }
     },
     {
-      pattern: /^na_wierzch\\s*\\(\\s*([\\p{L}_][\\p{L}\\p{N}_]*)\\s*\\)$/u,
+      pattern: /^na_wierzch\s*\(\s*([\p{L}_][\p{L}\p{N}_]*)\s*\)$/u,
       run: name => {
         const item = object(name);
         objects.delete(name);
@@ -295,10 +295,10 @@ const redraw = () => {
         redraw();
       }
     },
-    { pattern: /^włącz[_ ]tv\\s*(?:\\(\\s*\\))?\\s*;?$/, run: () => { tv.show(true); redraw(); } },
-    { pattern: /^wyłącz[_ ]tv\\s*(?:\\(\\s*\\))?\\s*;?$/, run: () => tv.show(false) },
+    { pattern: /^włącz[_ ]tv\s*(?:\(\s*\))?\s*;?$/, run: () => { tv.show(true); redraw(); } },
+    { pattern: /^wyłącz[_ ]tv\s*(?:\(\s*\))?\s*;?$/, run: () => tv.show(false) },
     {
-      pattern: /^stwórz\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*=\\s*(prostokąt|koło|napis)\\s*\\((.*)\\)\\s*;?$/u,
+      pattern: /^stwórz\s+([\p{L}_][\p{L}\p{N}_]*)\s*=\s*(prostokąt|koło|napis)\s*\((.*)\)\s*;?$/u,
       run: (name, kind, source) => {
         const shape = kind, fields = FIELDS[shape], list = args(source);
         if (list.length < fields.length - 1 || list.length > fields.length) {
@@ -311,21 +311,21 @@ const redraw = () => {
       }
     },
     {
-      pattern: /^([\\p{L}_][\\p{L}\\p{N}_]*)\\.(x\\d*|y\\d*|szer|wys|r|tekst|kolor)\\s*=\\s*(.+?)\\s*;?$/u,
+      pattern: /^([\p{L}_][\p{L}\p{N}_]*)\.(x\d*|y\d*|szer|wys|r|tekst|kolor)\s*=\s*(.+?)\s*;?$/u,
       run: (name, field, source) => {
         if (small(name) === "tło" && field === "kolor") background = color(value(source));
         else {
           const item = object(name);
-          if (/^[xy]\\d+$/.test(field) && !(field in item)) throw new Error(name + " nie ma pola " + field);
+          if (/^[xy]\d+$/.test(field) && !(field in item)) throw new Error(name + " nie ma pola " + field);
           setField(item, field, value(source));
         }
         redraw();
       }
     },
-    { pattern: /^usuń\\s*\\(\\s*([\\p{L}\\p{N}_]+)\\s*\\)\\s*;?$/, run: name => { object(name); objects.delete(name); redraw(); } },
-    { pattern: /^tło\\s*\\((.*)\\)\\s*;?$/, run: source => { background = color(value(source)); redraw(); } },
+    { pattern: /^usuń\s*\(\s*([\p{L}\p{N}_]+)\s*\)\s*;?$/u, run: name => { object(name); objects.delete(name); redraw(); } },
+    { pattern: /^tło\s*\((.*)\)\s*;?$/, run: source => { background = color(value(source)); redraw(); } },
     {
-      pattern: /^idź\\s*\\((.*)\\)\\s*;?$/,
+      pattern: /^idź\s*\((.*)\)\s*;?$/,
       run: source => {
         const list = args(source);
         if (list.length < 3 || list.length > 4) throw new Error("idź potrzebuje: nazwa, x, y (i ewentualnie sekundy)");
@@ -347,31 +347,31 @@ const redraw = () => {
         });
       }
     },
-    { pattern: /^klatka\\s*(?:\\(\\s*\\))?\\s*;?$/, run: () => { waits++; return frame(); } },
-    { pattern: /^radio_włącz\\s*\\((.*)\\)$/, run: source => radio.on(String(value(source))) },
-    { pattern: /^radio_wyłącz\\s*\\((.*)\\)$/, run: source => source.trim() ? radio.off(String(value(source))) : radio.stop() },
+    { pattern: /^klatka\s*(?:\(\s*\))?\s*;?$/, run: () => { waits++; return frame(); } },
+    { pattern: /^radio_włącz\s*\((.*)\)$/, run: source => radio.on(String(value(source))) },
+    { pattern: /^radio_wyłącz\s*\((.*)\)$/, run: source => source.trim() ? radio.off(String(value(source))) : radio.stop() },
     {
-      pattern: /^odkurz\\s*(?:\\(\\s*\\))?\\s*;?$/,
+      pattern: /^odkurz\s*(?:\(\s*\))?\s*;?$/,
       run: () => clear() // czyści output
     },
     {
-      pattern: /^zmiennum\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*=\\s*(.+?)\\s*;?$/u,
+      pattern: /^zmiennum\s+([\p{L}_][\p{L}\p{N}_]*)\s*=\s*(.+?)\s*;?$/u,
       run: (name, source) => {
-        const question = source.match(/^dziadek_pyta\\s*\\((.*)\\)$/);
+        const question = source.match(/^dziadek_pyta\s*\((.*)\)$/);
         if (question) return ask(value(question[1])).then(answer => { variables.set(name, answer); });
         const formula = compile(source);
         // zwykłe słowa bez cudzysłowu to tekst
         const words = formula ? formula.plainWords
-          : !/^(?:[\"„”“'(]|(hazard|sin|cos|pierwiastek|klawisz|dotyka)\\s*\\()/.test(source);
+          : !/^(["„”“'(]|(hazard|sin|cos|pierwiastek|klawisz|dotyka)\s*\()/.test(source);
         variables.set(name, words ? source : value(source));
       }
     },
     {
-      pattern: /^przemów\\s*\\((.*)\\)\\s*;?$/,
+      pattern: /^przemów\s*\((.*)\)\s*;?$/,
       run: (source) => print(value(source))
     },
     {
-      pattern: /^czekaj\\s*\\((.*)\\)\\s*;?$/,
+      pattern: /^czekaj\s*\((.*)\)\s*;?$/,
       run: (source) => {
         const seconds = value(source);
         if (typeof seconds !== "number" || seconds < 0) throw new Error("czekaj() potrzebuje liczby sekund (0 lub więcej)");
@@ -401,8 +401,8 @@ const redraw = () => {
     const open = []; // otwarte bloki
     recipes = new Map();
     depth = 0;
-    source.normalize("NFC").split("\\n").forEach((raw, i) => {
-      const line = raw.trim().replace(/\\s*;$/, "");
+    source.normalize("NFC").split("\n").forEach((raw, i) => {
+      const line = raw.trim().replace(/\s*;$/, "");
       const number = i + 1;
       if (line === "" || line.startsWith("//") || line.startsWith("#")) return;
       const top = open[open.length - 1];
@@ -420,15 +420,15 @@ const redraw = () => {
         if (!top || top.type !== "if") fail(number, "nie_lubi może być tylko w środku jeżeli");
         if (top.other) fail(number, "w jednym jeżeli może być tylko jedno nie_lubi");
         top.other = [];
-      } else if ((m = line.match(/^jeżeli\\s+(.+)$/))) {
+      } else if ((m = line.match(/^jeżeli\s+(.+)$/))) {
         if (m[1] === "koniec") return close("if");
         const step = { type: "if", condition: m[1] };
         start(step); body.push(step);
-      } else if ((m = line.match(/^dopóki\\s+(.+)$/))) {
+      } else if ((m = line.match(/^dopóki\s+(.+)$/))) {
         if (m[1] === "koniec") return close("while");
         const step = { type: "while", condition: m[1] };
         start(step); body.push(step);
-      } else if ((m = line.match(/^chomik\\s+([\\p{L}\\p{N}_]+)\\s+([\\p{L}\\p{N}_]+)$/u))) {
+      } else if ((m = line.match(/^chomik\s+([\p{L}\p{N}_]+)\s+([\p{L}\p{N}_]+)$/u))) {
         const [, name, times] = m;
         if (times === "koniec") {
           const last = close("loop");
@@ -437,13 +437,13 @@ const redraw = () => {
         }
         const step = { type: "loop", name, times };
         start(step); body.push(step);
-      } else if ((m = line.match(/^zjedz\\s+([\\p{L}\\p{N}_]+)$/u))) {
+      } else if ((m = line.match(/^zjedz\s+([\p{L}\p{N}_]+)$/u))) {
         if (m[1] === "koniec") return close("recipe");
         if (top) fail(number, "zjedz nie może być w środku innego bloku");
-        if (recipes.has(m[1])) fail(number, "\""+ m[1] + "\" jest już zjedzone");
+        if (recipes.has(m[1])) fail(number, "\"" + m[1] + "\" jest już zjedzone");
         const step = { type: "recipe", name: m[1] };
         start(step); recipes.set(step.name, step);
-      } else if ((m = line.match(/^wyrzygaj\\s+([\\p{L}\\p{N}_]+)$/u))) {
+      } else if ((m = line.match(/^wyrzygaj\s+([\p{L}\p{N}_]+)$/u))) {
         body.push({ type: "call", line: number, name: m[1] });
       } else {
         const command = commands.find(c => c.pattern.test(line));
