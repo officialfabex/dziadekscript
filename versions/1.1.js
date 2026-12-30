@@ -5,6 +5,7 @@ window.DziadekScript = window.DziadekScript || {};
 DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
   let currentRun = 0;   // numer uruchomienia, pozwala przerwać poprzednie
   let timer;
+  let raf, nextFrame = 0, lastYield = 0;
   let variables = new Map();
 
   // obiekty na Ekranie
@@ -331,7 +332,7 @@ DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
         });
       }
     },
-    { pattern: /^klatka\s*(?:\(\s*\))?\s*;?$/, run: () => { waits++; return new Promise(done => { timer = setTimeout(done, 16); }); } },
+    { pattern: /^klatka\s*(?:\(\s*\))?\s*;?$/, run: () => { waits++; return frame(); } },
     { pattern: /^radio_włącz\s*\((.*)\)$/, run: source => radio.on(String(value(source))) },
     { pattern: /^radio_wyłącz\s*\((.*)\)$/, run: source => source.trim() ? radio.off(String(value(source))) : radio.stop() },
     {
@@ -445,14 +446,29 @@ DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
   }
 
   // krótka przerwa, żeby przycisk Stop działał
-  const pause = () => new Promise(done => { timer = setTimeout(done, 0); });
+  const channel = new MessageChannel();
+  const pause = () => new Promise(done => {
+    channel.port1.onmessage = () => { lastYield = performance.now(); done(); };
+    channel.port2.postMessage(0);
+  });
+  // następna klatka, nie częściej niż 60 razy na sekundę (także na ekranach 120/144 Hz)
+  const frame = () => new Promise(done => {
+    const step = now => {
+      if (now < nextFrame - 2) { raf = requestAnimationFrame(step); return; }
+      nextFrame = Math.max(nextFrame + 1000 / 60, now);
+      lastYield = performance.now();
+      done();
+    };
+    raf = requestAnimationFrame(step);
+  });
 
   async function execute(steps, myRun) {
     for (const step of steps) {
       if (myRun !== currentRun) return;
       try {
         if (step.run) {
-          await step.run();
+          const result = step.run();
+          if (result && typeof result.then === "function") await result;
         } else if (step.type === "if") {
           await execute(check(step.condition) ? step.body : step.other || [], myRun);
         } else if (step.type === "while") {
@@ -477,7 +493,7 @@ DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
           if (!recipe) throw new Error("nie zjedzono \"" + step.name + "\"");
           if (depth >= 100) throw new Error("za dużo wyrzygaj w sobie nawzajem");
           depth++;
-          if (++calls % 200 === 0) await pause(); // bez przerwy przy każdym, żeby 3D było płynne
+          if (performance.now() - lastYield > 100) await pause();
           await execute(recipe.body, myRun);
           depth--;
         }
@@ -491,6 +507,7 @@ DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
   function stop() {
     currentRun++;
     clearTimeout(timer);
+    cancelAnimationFrame(raf);
   }
 
   async function run(source) {
