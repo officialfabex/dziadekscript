@@ -1,8 +1,209 @@
 // DziadekScript 1.1: sam język, bez wyglądu strony
 window.DziadekScript = window.DziadekScript || {};
 
-// strona podaje trzy rzeczy: wypisz tekst, zapytaj użytkownika, wyczyść output
-DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
+// Muzyka, Ekran i klawiatura są w tym pliku, a strona (index.html) to tylko baza.
+
+// lista muzyki, używana też przez podpowiedzi w edytorze
+(() => {
+  // Radio: muzyka z folderu sounds w repozytorium na GitHubie
+  // Gdy REPO jest puste, na adresie *.github.io repozytorium wykrywa się samo.
+  const REPO = "officialfabex/dziadekscript";
+
+  function repository() {
+    if (REPO) return REPO;
+    const user = location.hostname.match(/^([^.]+)\.github\.io$/i)?.[1];
+    if (!user) return null;
+    return user + "/" + (location.pathname.split("/").filter((part, i, all) => part && (i < all.length - 1 || !part.includes(".")))[0] || location.hostname);
+  }
+
+  // Z prywatnego repozytorium strona nie pobierze listy, więc dopisuj tu nazwy nowych plików
+  const SOUNDS = ["Bee Hunter - Apoplexy.mp3"];
+  const builtIn = () => SOUNDS.map(name => ({ name, url: "sounds/" + encodeURIComponent(name) }));
+
+  let soundList; // lista plików, pobierana raz
+  function sounds() {
+    soundList ??= (async () => {
+      const repo = repository();
+      if (!repo) throw new Error("nie wiem, z którego repozytorium brać muzykę");
+      const response = await fetch("https://api.github.com/repos/" + repo + "/contents/sounds");
+      if (!response.ok) throw new Error("nie mogę odczytać folderu sounds");
+      return (await response.json())
+        .filter(file => file.type === "file" && /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i.test(file.name))
+        .map(file => ({ name: file.name, url: file.download_url }));
+    })();
+    // gdy GitHub nie odda listy, bierzemy tę wpisaną wyżej
+    return soundList.catch(() => { soundList = undefined; return builtIn(); });
+  }
+
+  DziadekScript.sounds = sounds;
+})();
+
+// strona podaje: wypisz tekst, zapytaj użytkownika, wyczyść output, element Konsoli
+DziadekScript["1.1"] = function (print, ask, clear, getOutput) {
+  const sounds = DziadekScript.sounds;
+
+  const playingSounds = new Map(); // nazwa pliku -> odtwarzacz
+  let radioRun = 0;
+
+  // nazwa może być z końcówką (.mp3) albo bez
+  const sameSound = (file, name) => file === name || file.replace(/\.[^.]+$/, "") === name;
+
+  const radio = {
+    async on(name) {
+      const myRun = radioRun;
+      const file = (await sounds()).find(f => sameSound(f.name, name));
+      if (!file) throw new Error("w folderze sounds nie ma \"" + name + "\"");
+      if (myRun !== radioRun || playingSounds.has(file.name)) return;
+      const audio = new Audio(file.url);
+      audio.loop = true;
+      playingSounds.set(file.name, audio);
+      try {
+        await audio.play();
+      } catch {
+        if (playingSounds.get(file.name) !== audio) return; // ktoś już wyłączył
+        playingSounds.delete(file.name);
+        throw new Error("nie mogę odtworzyć \"" + name + "\"");
+      }
+    },
+    off(name) {
+      for (const [file, audio] of playingSounds) {
+        if (!sameSound(file, name)) continue;
+        audio.pause();
+        playingSounds.delete(file);
+      }
+    },
+    stop() {
+      radioRun++;
+      playingSounds.forEach(audio => audio.pause());
+      playingSounds.clear();
+    }
+  };
+
+  // Ekran 1280x720: osobny panel nad Konsolą
+  const panel = document.createElement("div");
+  panel.id = "ekran";
+  panel.hidden = true;
+  panel.innerHTML = '<h2>Ekran</h2><canvas id="tv" width="1280" height="720"></canvas>';
+  const screen = panel.querySelector("canvas");
+  const pen = screen.getContext("2d");
+  // klawiatura: dla każdego wciśniętego klawisza pamiętamy wszystkie jego nazwy
+  const held = new Map();
+  const used = new Set(); // o te klawisze pytał program, więc przeglądarka ma ich nie obsługiwać
+  const SPECIAL = {
+    Escape: "esc", Tab: "tab", CapsLock: "caps", Enter: "enter", " ": "spacja", Backspace: "backspace",
+    Delete: "del", Insert: "insert", Home: "home", End: "end", PageUp: "page_up", PageDown: "page_down",
+    PrintScreen: "print_screen", ScrollLock: "scroll_lock", Pause: "pause", ContextMenu: "menu",
+    ArrowLeft: "lewo", ArrowRight: "prawo", ArrowUp: "góra", ArrowDown: "dół"
+  };
+  const MODIFIERS = {
+    ControlLeft: ["ctrl_lewy", "ctrl"], ControlRight: ["ctrl_prawy", "ctrl"],
+    AltLeft: ["alt_lewy", "alt"], AltRight: ["alt_prawy", "alt"],
+    ShiftLeft: ["shift_lewy", "shift"], ShiftRight: ["shift_prawy", "shift"],
+    MetaLeft: ["super_lewy", "super_key"], MetaRight: ["super_prawy", "super_key"],
+    OSLeft: ["super_lewy", "super_key"], OSRight: ["super_prawy", "super_key"]
+  };
+  const NUMPAD = { Add: ["+_num"], Subtract: ["-_num"], Multiply: ["*_num"], Divide: ["/_num"],
+    Decimal: [",_num", "._num"], Comma: [",_num"], Equal: ["=_num"], Enter: ["enter_num"] };
+  const ALIASES = { escape: "esc", capslock: "caps", delete: "del", win: "super_key", super: "super_key",
+    cmd: "super_key", win_lewy: "super_lewy", win_prawy: "super_prawy", num_lock: "num" };
+  // wszystkie nazwy dłuższe niż jeden znak
+  const KNOWN = new Set([
+    ...Object.values(SPECIAL), ...Object.values(MODIFIERS).flat(), ...Object.values(NUMPAD).flat(), "num",
+    ...Array.from({ length: 10 }, (_, i) => i + "_num"),
+    ...Array.from({ length: 24 }, (_, i) => "f" + (i + 1))
+  ]);
+
+  function keyNames(e) {
+    const code = e.code || "";
+    if (MODIFIERS[code]) return MODIFIERS[code];
+    if (code === "NumLock") return ["num"];
+    if (code.startsWith("Numpad")) {
+      const rest = code.slice(6);
+      return /^\d$/.test(rest) ? [rest + "_num"] : NUMPAD[rest] || [];
+    }
+    const names = [SPECIAL[e.key] || e.key.toLowerCase()];
+    // Shift + 1 to jednocześnie "!" i "1"
+    const digit = code.match(/^Digit(\d)$/);
+    if (digit && digit[1] !== e.key) names.push(digit[1]);
+    return names;
+  }
+
+  // zwraca true, gdy program korzysta z któregoś z tych klawiszy
+  const wanted = names => names.some(name => used.has(name));
+
+  window.addEventListener("keydown", e => {
+    if (panel.hidden || e.target.matches?.("textarea, input")) return;
+    // prawy Alt (AltGr) w Windows udaje też lewy Ctrl
+    if (e.key === "AltGraph") held.delete("ControlLeft");
+    const names = keyNames(e);
+    held.set(e.code || e.key, names);
+    if (wanted(names)) e.preventDefault();
+  });
+  window.addEventListener("keyup", e => {
+    const id = e.code || e.key;
+    // Windows wysyła dla Print Screen tylko puszczenie klawisza
+    if (e.key === "PrintScreen" && !held.has(id) && !panel.hidden) {
+      held.set(id, ["print_screen"]);
+      setTimeout(() => held.delete(id), 100);
+      return;
+    }
+    if (!panel.hidden && wanted(keyNames(e))) e.preventDefault();
+    held.delete(id);
+    // po skrótach z Win / Cmd przeglądarka gubi puszczenie innych klawiszy
+    if (e.key === "Meta") held.clear();
+  });
+  window.addEventListener("blur", () => held.clear());
+
+  function pressed(name) {
+    const key = ALIASES[name] || (name === " " ? "spacja" : name);
+    if (key.length !== 1 && !KNOWN.has(key)) throw new Error("nie znam klawisza \"" + name + "\"");
+    used.add(key);
+    return [...held.values()].some(names => names.includes(key));
+  }
+
+  const tv = {
+    show(on) {
+      if (on) {
+        // w edytorze wstawia się przed nagłówkiem Konsoli
+        getOutput().previousElementSibling.before(panel);
+        document.activeElement?.blur();
+      }
+      panel.hidden = !on;
+    },
+    pressed,
+    draw(objects, background) {
+      pen.fillStyle = background;
+      pen.fillRect(0, 0, 1280, 720);
+      for (const o of objects.values()) {
+        pen.fillStyle = o.kolor;
+        const x = 640 + o.x, y = 360 - o.y; // 0, 0 na środku, y rośnie w górę
+        if (o.shape === "prostokąt") pen.fillRect(x - o.szer / 2, y - o.wys / 2, o.szer, o.wys);
+        else if (o.shape === "kształt") {
+          pen.beginPath();
+          o.points.forEach(([px, py], n) => pen[n ? "lineTo" : "moveTo"](640 + px, 360 - py));
+          if (o.points.length === 2) { // dwa rogi to linia
+            pen.strokeStyle = o.kolor;
+            pen.lineWidth = 4;
+            pen.stroke();
+          } else {
+            pen.closePath();
+            pen.fill();
+          }
+        }
+        else if (o.shape === "koło") {
+          pen.beginPath();
+          pen.arc(x, y, Math.abs(o.r), 0, 2 * Math.PI);
+          pen.fill();
+        } else {
+          pen.font = "40px monospace";
+          pen.textAlign = "center";
+          pen.textBaseline = "middle";
+          pen.fillText(o.tekst, x, y);
+        }
+      }
+    }
+  };
+
   let currentRun = 0;   // numer uruchomienia, pozwala przerwać poprzednie
   let timer;
   let raf, nextFrame = 0, lastYield = 0;
@@ -526,6 +727,12 @@ const redraw = () => {
     currentRun++;
     clearTimeout(timer);
     cancelAnimationFrame(raf);
+    radio.stop();
+  }
+
+  function hide() {
+    used.clear();
+    tv.show(false);
   }
 
   async function run(source) {
@@ -542,5 +749,5 @@ const redraw = () => {
     }
   }
 
-  return { run, stop };
+  return { run, stop, hide };
 };
