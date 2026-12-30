@@ -22,7 +22,11 @@
                       padding: 12px 16px; font-size: 16px; line-height: 24px; font-family: inherit; overflow: auto; }
   textarea:focus { outline: none; }
   textarea { resize: none; white-space: pre; padding-left: 8px; }
-  .editor { flex: 1; display: flex; min-height: 0; }
+  .editor { flex: 1; display: flex; min-height: 0; position: relative; }
+  #hints { position: absolute; z-index: 5; width: 240px; max-height: 180px; overflow: auto; background: #000; border: 1px solid #fff; font-size: 14px; }
+  #hints button { display: block; width: 100%; border: 0; text-align: left; padding: 4px 8px; overflow-wrap: anywhere; }
+  #hints button[aria-selected="true"] { background: #fff; color: #000; }
+  .search { display: block; width: 100%; max-width: 600px; background: #000; color: #fff; border: 1px solid #fff; padding: 6px 8px; font: inherit; margin-bottom: 10px; }
   #numbers { overflow: hidden; min-width: 36px; padding: 12px 6px; text-align: right; white-space: pre;
              color: #777; font-size: 11px; line-height: 24px; user-select: none; }
   #output { color: #0f0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -52,6 +56,10 @@
   dialog input { display: block; width: 100%; background: #000; color: #fff; border: 1px solid #fff; padding: 6px 8px; font: inherit; }
   #formError { color: #f33; min-height: 24px; }
   .tile small.version { font-size: 10px; }
+  /* Ekran DziadekScript */
+  #ekran { flex: none; border-bottom: 1px solid #fff; }
+  #tv { display: block; aspect-ratio: 16 / 9; width: min(calc(100% - 32px), calc(50vh * 16 / 9));
+        margin: 8px auto; border: 2px solid #fff; touch-action: none; }
   @media (max-width: 600px) {
     main { flex-direction: column; }
     section + section { border-left: 0; border-top: 1px solid #fff; }
@@ -74,22 +82,130 @@
     <div class="editor">
     <div id="numbers" aria-hidden="true"></div>
     <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Kod"></textarea>
+    <div id="hints" role="listbox" aria-label="Muzyka" hidden></div>
     </div>
   </section>
   <section>
-    <h2>Output</h2>
+    <h2>Konsola</h2>
     <div id="output" aria-live="polite"></div>
   </section>
 </main>
 <div class="page" id="docs" hidden>
-  <p>Każdą komendę pisz w osobnej linii.</p>
+  <input type="search" class="search" id="searchDocs" placeholder="Szukaj w dokumentacji..." aria-label="Szukaj w dokumentacji">
+  <p id="noDocs" hidden>Nic nie znaleziono.</p>
+  <div id="docsText">
+  <h3>Radio (muzyka)</h3>
+  <p>Pliki muzyczne leżą w folderze <code>sounds</code>. Po wpisaniu <code>radio_włącz("</code> pojawi się ich lista (strzałki wybierają, Enter lub Tab wstawia). Muzyka gra w kółko, aż ją wyłączysz albo naciśniesz Stop. Końcówkę, np. .mp3, można pominąć.</p>
+<pre>radio_włącz("piosenka.mp3")
+czekaj(10)
+radio_wyłącz("piosenka.mp3")
+radio_wyłącz()     // wyłącza całą muzykę</pre>
+  <h3>Czyszczenie konsoli</h3>
+<pre>odkurz</pre>
+  <h3>Własne komendy</h3>
+<pre>zjedz powitanie
+przemów("Cześć!")
+zjedz koniec
+
+wyrzygaj powitanie</pre>
+  <h3>Pętla dopóki</h3>
+<pre>zmiennum x = 0
+dopóki x &lt; 3
+zmiennum x = x + 1
+przemów(x)
+dopóki koniec</pre>
+  <h3>Ekran</h3>
+  <p>Punkt 0, 0 jest na środku. x od -640 do 640, y od -360 (dół) do 360 (góra). x i y obiektu to jego środek. Tło jest białe.</p>
+<pre>włącz_tv
+tło("niebieski")
+tło.kolor = "biały"
+stwórz a = prostokąt(0, 0, 200, 80, "czerwony")
+stwórz b = koło(300, 100, 50, "żółty")
+stwórz c = napis(0, 300, "Punkty: 0")
+a.x = a.x + 10
+idź(a, -200, 100)
+idź(a, 200, -100, 2)   // płynnie przez 2 sekundy
+c.tekst = "Punkty: " + 5
+usuń(b)</pre>
+  <h3>Kształty z rogów</h3>
+  <p><code>kształt</code> to dowolna figura. Podajesz x i y każdego rogu po kolei, idąc dookoła, a na końcu kolor (można go pominąć). Dwa rogi dają linię.</p>
+<pre>włącz_tv
+stwórz t = kształt(-100, 0, 100, 0, 0, 150, "czerwony")
+t.x3 = 50          // przesuwa trzeci róg
+t.x = t.x + 20     // przesuwa cały kształt (x, y to środek)
+rogi(t, 0, 0, 100, 0, 100, 100, 0, 100)   // nowe rogi
+na_wierzch(t)      // rysuje t na wierzchu innych obiektów</pre>
+  <p>Kolor może być też zapisany jako <code>"#ff8800"</code>. <code>dotyka</code> sprawdza dla kształtu prostokąt, który go obejmuje.</p>
+  <h3>Matematyka do 3D: sin, cos, pierwiastek, nawiasy</h3>
+<pre>zmiennum a = sin(30)          // kąt w stopniach
+zmiennum b = cos(60) * 200
+zmiennum c = pierwiastek(16)
+zmiennum d = (2 + 3) * 4</pre>
+  <h3>Gry</h3>
+<pre>klawisz("lewo")   // czy klawisz jest wciśnięty (lista niżej)
+dotyka(a, b)      // czy dwa obiekty się stykają
+klatka            // czeka na następną klatkę</pre>
+  <h3>Klawisze</h3>
+  <p><code>klawisz("nazwa")</code> sprawdza, czy klawisz jest teraz wciśnięty. Działa, gdy Ekran jest włączony. Nazwę pisz w cudzysłowie, wielkość liter nie ma znaczenia (F1 i f1 to to samo). Po ukośniku są inne nazwy tego samego klawisza.</p>
+<pre>jeżeli klawisz("ctrl_lewy")
+przemów("lewy Ctrl")
+jeżeli koniec</pre>
+  <h3 class="sub">Litery</h3>
+<pre>q w e r t y u i o p a s d f g h j k l z x c v b n m
+ą ć ę ł ń ó ś ź ż</pre>
+  <h3 class="sub">Cyfry</h3>
+<pre>1 2 3 4 5 6 7 8 9 0</pre>
+  <h3 class="sub">Znaki</h3>
+<pre>! @ # $ % ^ &amp; * ( ) - _ = +
+[ ] { } \ | ; : ' " , . &lt; &gt; / ? ` ~</pre>
+  <p>Cudzysłów wpisz tak: <code>klawisz('"')</code>, a apostrof tak: <code>klawisz("'")</code>.</p>
+  <h3 class="sub">Klawisze funkcyjne</h3>
+<pre>f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12   (do f24)</pre>
+  <h3 class="sub">Klawisze specjalne</h3>
+<pre>esc / escape
+tab
+caps / capslock
+enter
+spacja
+backspace
+del / delete
+insert
+home
+end
+page_up
+page_down
+print_screen
+scroll_lock
+pause
+menu</pre>
+  <h3 class="sub">Ctrl, Alt, Shift, Windows</h3>
+<pre>ctrl_lewy    ctrl_prawy    ctrl (dowolny)
+alt_lewy     alt_prawy     alt (dowolny)
+shift_lewy   shift_prawy   shift (dowolny)
+super_lewy / win_lewy      super_prawy / win_prawy
+super_key / win / super / cmd (dowolny)</pre>
+  <h3 class="sub">Strzałki</h3>
+<pre>góra dół lewo prawo</pre>
+  <h3 class="sub">Klawiatura numeryczna</h3>
+<pre>0_num 1_num 2_num 3_num 4_num 5_num 6_num 7_num 8_num 9_num
++_num -_num *_num /_num
+,_num / ._num
+=_num
+enter_num
+num / num_lock</pre>
+  <h3 class="sub">Uwaga</h3>
+  <p>Niektóre klawisze i skróty zabiera system albo przeglądarka, np. Windows, Alt + Tab, Ctrl + W, Ctrl + T. Gra może ich nie dostać. Na telefonie bez klawiatury klawisze nie działają.</p>
+  <h3>Włączanie i wyłączanie Ekranu</h3>
+<pre>włącz_tv
+czekaj(2)
+wyłącz_tv</pre>
   <h3>Pisanie tekstu</h3>
 <pre>przemów("Cześć!")</pre>
   <h3>Czekanie (w sekundach)</h3>
 <pre>czekaj(2)</pre>
   <h3>Zmienne</h3>
 <pre>zmiennum wiek = 15
-zmiennum imie = "Dziadek"</pre>
+zmiennum imię = "Dziadek"</pre>
   <h3>Matematyka: + - * /</h3>
 <pre>zmiennum x = 2 + 3 * 4
 przemów("x to " + x)</pre>
@@ -100,28 +216,35 @@ nie_lubi
 przemów("mały")
 jeżeli koniec</pre>
   <h3>Pętla</h3>
-<pre>chomik kolko 3
+<pre>chomik kółko 3
 przemów("hej")
-chomik kolko koniec</pre>
+chomik kółko koniec</pre>
   <h3>Pytanie do użytkownika</h3>
-<pre>zmiennum imie = dziadek_pyta("Jak masz na imię?")</pre>
+<pre>zmiennum imię = dziadek_pyta("Jak masz na imię?")</pre>
   <h3>Losowa liczba</h3>
 <pre>zmiennum rzut = hazard(1, 6)</pre>
   <h3>Komentarze (program je pomija)</h3>
 <pre>// to jest komentarz
 # to też</pre>
+  </div>
 </div>
 <div class="page" id="changelog" hidden>
+  <h3>Wypuszczono DziadekScript 1.1</h3>
+  <p>30 grudnia 2026</p>
+  <p>Nowości: odkurz, zjedz i wyrzygaj, pętla dopóki, włącz_tv i wyłącz_tv, obiekty na Ekranie, kształty z rogów, sin, cos, pierwiastek i nawiasy, więcej klawiszy, radio oraz wyszukiwarki. Output to teraz Konsola. W 1.1 komendy piszemy z polskimi znakami. Starsze kody nadal działają w wersji 1.0.</p>
   <h3>Wypuszczono DziadekScript 1.0</h3>
   <p>29 grudnia 2026</p>
   <p>Oficjalnie ogłaszamy pierwszą wersję języka DziadekScript. W tej wersji są: przemów, czekaj, zmiennum, matematyka, jeżeli i nie_lubi, pętla chomik, dziadek_pyta oraz hazard.</p>
 </div>
 <div class="page" id="community" hidden>
+  <input type="search" class="search" id="searchScripts" placeholder="Szukaj po tytule, autorze lub numerze..." aria-label="Szukaj w społeczności">
   <p id="status"></p>
+  <p id="noScripts" hidden>Nic nie znaleziono.</p>
   <div id="tiles"></div>
 </div>
 <div id="play" hidden>
   <h2 id="playTitle"></h2>
+  <h2>Konsola</h2>
   <div id="playOutput" aria-live="polite"></div>
   <footer>
     <button id="playRun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg><span>Uruchom</span></button>
@@ -147,8 +270,9 @@ chomik kolko koniec</pre>
 </footer>
 <script src="https://cdn.jsdelivr.net/npm/nostr-tools@2.26.1/lib/nostr.bundle.js"></script>
 <script src="versions/1.0.js"></script>
+<script src="versions/1.1.js"></script>
 <script>
-  const VERSION = "1.0"; // aktualna wersja DziadekScript
+  const VERSION = "1.1"; // aktualna wersja DziadekScript
   const code = document.getElementById("code");
   let output = document.getElementById("output"); // tu trafia przemów()
   function print(text, isError) {
@@ -156,6 +280,7 @@ chomik kolko koniec</pre>
     row.textContent = text === "" ? " " : text;
     if (isError) row.className = "error";
     output.appendChild(row);
+    while (output.children.length > 500) output.firstChild.remove(); // gry nie zapchają konsoli
     output.scrollTop = output.scrollHeight;
   }
 
@@ -183,18 +308,213 @@ chomik kolko koniec</pre>
 
   function stop() {
     if (input) input.remove();
+    radio.stop();
     Object.values(engines).forEach(engine => engine.stop());
   }
+
+  // Radio: muzyka z folderu sounds w repozytorium na GitHubie
+  // Gdy REPO jest puste, na adresie *.github.io repozytorium wykrywa się samo.
+  const REPO = "officialfabex/dziadekscript";
+
+  function repository() {
+    if (REPO) return REPO;
+    const user = location.hostname.match(/^([^.]+)\.github\.io$/i)?.[1];
+    if (!user) return null;
+    return user + "/" + (location.pathname.split("/").filter((part, i, all) => part && (i < all.length - 1 || !part.includes(".")))[0] || location.hostname);
+  }
+
+  // Z prywatnego repozytorium strona nie pobierze listy, więc dopisuj tu nazwy nowych plików
+  const SOUNDS = ["Bee Hunter - Apoplexy.mp3"];
+  const builtIn = () => SOUNDS.map(name => ({ name, url: "sounds/" + encodeURIComponent(name) }));
+
+  let soundList; // lista plików, pobierana raz
+  function sounds() {
+    soundList ??= (async () => {
+      const repo = repository();
+      if (!repo) throw new Error("nie wiem, z którego repozytorium brać muzykę");
+      const response = await fetch("https://api.github.com/repos/" + repo + "/contents/sounds");
+      if (!response.ok) throw new Error("nie mogę odczytać folderu sounds");
+      return (await response.json())
+        .filter(file => file.type === "file" && /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i.test(file.name))
+        .map(file => ({ name: file.name, url: file.download_url }));
+    })();
+    // gdy GitHub nie odda listy, bierzemy tę wpisaną wyżej
+    return soundList.catch(() => { soundList = undefined; return builtIn(); });
+  }
+
+  const playingSounds = new Map(); // nazwa pliku -> odtwarzacz
+  let radioRun = 0;
+
+  // nazwa może być z końcówką (.mp3) albo bez
+  const sameSound = (file, name) => file === name || file.replace(/\.[^.]+$/, "") === name;
+
+  const radio = {
+    async on(name) {
+      const myRun = radioRun;
+      const file = (await sounds()).find(f => sameSound(f.name, name));
+      if (!file) throw new Error("w folderze sounds nie ma \"" + name + "\"");
+      if (myRun !== radioRun || playingSounds.has(file.name)) return;
+      const audio = new Audio(file.url);
+      audio.loop = true;
+      playingSounds.set(file.name, audio);
+      try {
+        await audio.play();
+      } catch {
+        if (playingSounds.get(file.name) !== audio) return; // ktoś już wyłączył
+        playingSounds.delete(file.name);
+        throw new Error("nie mogę odtworzyć \"" + name + "\"");
+      }
+    },
+    off(name) {
+      for (const [file, audio] of playingSounds) {
+        if (!sameSound(file, name)) continue;
+        audio.pause();
+        playingSounds.delete(file);
+      }
+    },
+    stop() {
+      radioRun++;
+      playingSounds.forEach(audio => audio.pause());
+      playingSounds.clear();
+    }
+  };
+
+  // Ekran 1280x720: osobny panel nad Konsolą
+  const panel = document.createElement("div");
+  panel.id = "ekran";
+  panel.hidden = true;
+  panel.innerHTML = '<h2>Ekran</h2><canvas id="tv" width="1280" height="720"></canvas>';
+  const screen = panel.querySelector("canvas");
+  const pen = screen.getContext("2d");
+  // klawiatura: dla każdego wciśniętego klawisza pamiętamy wszystkie jego nazwy
+  const held = new Map();
+  const used = new Set(); // o te klawisze pytał program, więc przeglądarka ma ich nie obsługiwać
+  const SPECIAL = {
+    Escape: "esc", Tab: "tab", CapsLock: "caps", Enter: "enter", " ": "spacja", Backspace: "backspace",
+    Delete: "del", Insert: "insert", Home: "home", End: "end", PageUp: "page_up", PageDown: "page_down",
+    PrintScreen: "print_screen", ScrollLock: "scroll_lock", Pause: "pause", ContextMenu: "menu",
+    ArrowLeft: "lewo", ArrowRight: "prawo", ArrowUp: "góra", ArrowDown: "dół"
+  };
+  const MODIFIERS = {
+    ControlLeft: ["ctrl_lewy", "ctrl"], ControlRight: ["ctrl_prawy", "ctrl"],
+    AltLeft: ["alt_lewy", "alt"], AltRight: ["alt_prawy", "alt"],
+    ShiftLeft: ["shift_lewy", "shift"], ShiftRight: ["shift_prawy", "shift"],
+    MetaLeft: ["super_lewy", "super_key"], MetaRight: ["super_prawy", "super_key"],
+    OSLeft: ["super_lewy", "super_key"], OSRight: ["super_prawy", "super_key"]
+  };
+  const NUMPAD = { Add: ["+_num"], Subtract: ["-_num"], Multiply: ["*_num"], Divide: ["/_num"],
+    Decimal: [",_num", "._num"], Comma: [",_num"], Equal: ["=_num"], Enter: ["enter_num"] };
+  const ALIASES = { escape: "esc", capslock: "caps", delete: "del", win: "super_key", super: "super_key",
+    cmd: "super_key", win_lewy: "super_lewy", win_prawy: "super_prawy", num_lock: "num" };
+  // wszystkie nazwy dłuższe niż jeden znak
+  const KNOWN = new Set([
+    ...Object.values(SPECIAL), ...Object.values(MODIFIERS).flat(), ...Object.values(NUMPAD).flat(), "num",
+    ...Array.from({ length: 10 }, (_, i) => i + "_num"),
+    ...Array.from({ length: 24 }, (_, i) => "f" + (i + 1))
+  ]);
+
+  function keyNames(e) {
+    const code = e.code || "";
+    if (MODIFIERS[code]) return MODIFIERS[code];
+    if (code === "NumLock") return ["num"];
+    if (code.startsWith("Numpad")) {
+      const rest = code.slice(6);
+      return /^\d$/.test(rest) ? [rest + "_num"] : NUMPAD[rest] || [];
+    }
+    const names = [SPECIAL[e.key] || e.key.toLowerCase()];
+    // Shift + 1 to jednocześnie "!" i "1"
+    const digit = code.match(/^Digit(\d)$/);
+    if (digit && digit[1] !== e.key) names.push(digit[1]);
+    return names;
+  }
+
+  // zwraca true, gdy program korzysta z któregoś z tych klawiszy
+  const wanted = names => names.some(name => used.has(name));
+
+  window.addEventListener("keydown", e => {
+    if (panel.hidden || e.target.matches?.("textarea, input")) return;
+    // prawy Alt (AltGr) w Windows udaje też lewy Ctrl
+    if (e.key === "AltGraph") held.delete("ControlLeft");
+    const names = keyNames(e);
+    held.set(e.code || e.key, names);
+    if (wanted(names)) e.preventDefault();
+  });
+  window.addEventListener("keyup", e => {
+    const id = e.code || e.key;
+    // Windows wysyła dla Print Screen tylko puszczenie klawisza
+    if (e.key === "PrintScreen" && !held.has(id) && !panel.hidden) {
+      held.set(id, ["print_screen"]);
+      setTimeout(() => held.delete(id), 100);
+      return;
+    }
+    if (!panel.hidden && wanted(keyNames(e))) e.preventDefault();
+    held.delete(id);
+    // po skrótach z Win / Cmd przeglądarka gubi puszczenie innych klawiszy
+    if (e.key === "Meta") held.clear();
+  });
+  window.addEventListener("blur", () => held.clear());
+
+  function pressed(name) {
+    const key = ALIASES[name] || (name === " " ? "spacja" : name);
+    if (key.length !== 1 && !KNOWN.has(key)) throw new Error("nie znam klawisza \"" + name + "\"");
+    used.add(key);
+    return [...held.values()].some(names => names.includes(key));
+  }
+
+  const tv = {
+    show(on) {
+      if (on) {
+        // w edytorze wstawia się przed nagłówkiem Konsoli
+        output.previousElementSibling.before(panel);
+        document.activeElement?.blur();
+      }
+      panel.hidden = !on;
+    },
+    pressed,
+    draw(objects, background) {
+      pen.fillStyle = background;
+      pen.fillRect(0, 0, 1280, 720);
+      for (const o of objects.values()) {
+        pen.fillStyle = o.kolor;
+        const x = 640 + o.x, y = 360 - o.y; // 0, 0 na środku, y rośnie w górę
+        if (o.shape === "prostokąt") pen.fillRect(x - o.szer / 2, y - o.wys / 2, o.szer, o.wys);
+        else if (o.shape === "kształt") {
+          pen.beginPath();
+          o.points.forEach(([px, py], n) => pen[n ? "lineTo" : "moveTo"](640 + px, 360 - py));
+          if (o.points.length === 2) { // dwa rogi to linia
+            pen.strokeStyle = o.kolor;
+            pen.lineWidth = 4;
+            pen.stroke();
+          } else {
+            pen.closePath();
+            pen.fill();
+          }
+        }
+        else if (o.shape === "koło") {
+          pen.beginPath();
+          pen.arc(x, y, Math.abs(o.r), 0, 2 * Math.PI);
+          pen.fill();
+        } else {
+          pen.font = "40px monospace";
+          pen.textAlign = "center";
+          pen.textBaseline = "middle";
+          pen.fillText(o.tekst, x, y);
+        }
+      }
+    }
+  };
 
   // każdy kod uruchamia silnik z jego wersji (folder versions)
   function run(source = code.value, version = VERSION) {
     stop();
+    used.clear();
+    tv.show(false);
     if (!window.DziadekScript?.[version]) {
       output.textContent = "";
       print("Brakuje silnika DziadekScript " + version, true);
       return;
     }
-    engines[version] ??= DziadekScript[version](print, ask, () => { output.textContent = ""; });
+    engines[version] ??= DziadekScript[version](print, ask, () => { output.textContent = ""; }, tv, radio);
     return engines[version].run(source);
   }
 
@@ -358,9 +678,11 @@ chomik kolko koniec</pre>
         version.className = "version";
         version.textContent = "DziadekScript " + (script.version || "1.0");
         tile.appendChild(version);
+        tile.dataset.id = script.id;
         tile.onclick = () => openPlay(script);
         return tile;
       }));
+      searchScripts();
     } catch (error) {
       $("status").textContent = "Nie udało się wczytać: " + error.message;
     }
@@ -447,6 +769,131 @@ chomik kolko koniec</pre>
   }
   window.addEventListener("hashchange", openLink);
   openLink();
+
+  // podpowiedzi muzyki po wpisaniu radio_włącz("
+  const hints = $("hints");
+  let choices = [], chosen = 0, asked = 0;
+
+  function closeHints() {
+    asked++;
+    choices = [];
+    hints.hidden = true;
+  }
+
+  // to, co wpisano po radio_włącz(" przed kursorem
+  function typed() {
+    if (code.selectionStart !== code.selectionEnd) return null;
+    const before = code.value.slice(0, code.selectionStart).split("\n");
+    const match = before[before.length - 1].match(/radio_(?:włącz|wyłącz)\s*\(\s*"([^"]*)$/);
+    return match && { text: match[1], row: before.length - 1, column: before[before.length - 1].length };
+  }
+
+  function drawHints() {
+    hints.replaceChildren(...choices.map((name, i) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.textContent = name;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", i === chosen);
+      item.onmousedown = e => { e.preventDefault(); pick(i); }; // kursor zostaje w kodzie
+      return item;
+    }));
+    hints.children[chosen]?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  function placeHints(at) {
+    const ruler = document.createElement("canvas").getContext("2d");
+    let width = 9;
+    if (ruler) { ruler.font = getComputedStyle(code).font || "16px Consolas, monospace"; width = ruler.measureText("m").width; }
+    const left = code.offsetLeft + 8 + at.column * width - code.scrollLeft;
+    hints.style.left = Math.max(0, Math.min(left, code.parentElement.clientWidth - 240)) + "px";
+    hints.style.top = code.offsetTop + 12 + (at.row + 1) * 24 - code.scrollTop + "px";
+  }
+
+  async function updateHints() {
+    const at = typed();
+    if (!at) return closeHints();
+    const request = ++asked;
+    let names, message;
+    try {
+      names = (await sounds()).map(f => f.name).filter(n => n.toLowerCase().includes(at.text.toLowerCase()));
+      if (!names.length) message = "Brak takiej muzyki w folderze sounds";
+    } catch (error) {
+      names = [];
+      message = "Nie udało się pobrać listy: " + error.message;
+    }
+    if (request !== asked) return; // w międzyczasie wpisano coś innego
+    choices = names;
+    chosen = 0;
+    drawHints();
+    if (message) hints.textContent = message;
+    hints.hidden = false;
+    placeHints(at);
+  }
+
+  function pick(i) {
+    const at = typed();
+    if (!at) return closeHints();
+    const end = code.selectionStart, start = end - at.text.length;
+    const rest = code.value.slice(end).split("\n")[0];
+    const old = rest.match(/^[^"]*"\)?/)?.[0] || ""; // podmienia resztę starej nazwy
+    const inserted = choices[i] + '")';
+    code.setRangeText(inserted, start, end + old.length, "end");
+    closeHints();
+    updateNumbers();
+  }
+
+  code.addEventListener("input", updateHints);
+  code.addEventListener("click", updateHints);
+  code.addEventListener("blur", closeHints);
+  code.addEventListener("scroll", closeHints);
+  code.addEventListener("keydown", e => {
+    if (hints.hidden || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Escape") closeHints();
+    else if (!choices.length) return;
+    else if (e.key === "ArrowDown") { chosen = (chosen + 1) % choices.length; drawHints(); }
+    else if (e.key === "ArrowUp") { chosen = (chosen + choices.length - 1) % choices.length; drawHints(); }
+    else if (e.key === "Enter" || e.key === "Tab") pick(chosen);
+    else return;
+    e.preventDefault();
+  });
+
+  // wyszukiwarki; polskie znaki i wielkość liter nie mają znaczenia
+  const simple = text => text.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+  function searchDocs() {
+    const query = simple($("searchDocs").value.trim());
+    const sections = [];
+    for (const node of $("docsText").children) {
+      if (node.tagName === "H3") sections.push([node]);
+      else sections[sections.length - 1]?.push(node);
+    }
+    let found = 0, group = false; // group: pasuje nagłówek "Klawisze", więc pokaż jego części
+    for (const section of sections) {
+      const sub = section[0].classList.contains("sub");
+      const match = simple(section.map(node => node.textContent).join(" ")).includes(query);
+      if (!sub) group = simple(section[0].textContent).includes(query);
+      const show = match || (sub && group);
+      section.forEach(node => { node.hidden = !show; });
+      if (show) found++;
+    }
+    $("noDocs").hidden = found > 0;
+  }
+
+  function searchScripts() {
+    const query = simple($("searchScripts").value.trim());
+    let found = 0;
+    for (const tile of $("tiles").children) {
+      const script = loaded.find(s => s.id === tile.dataset.id);
+      const show = !script || simple("#" + script.nr + " " + script.title + " " + script.author).includes(query);
+      tile.hidden = !show;
+      if (show) found++;
+    }
+    $("noScripts").hidden = found > 0 || !loaded.length;
+  }
+
+  $("searchDocs").addEventListener("input", searchDocs);
+  $("searchScripts").addEventListener("input", searchScripts);
 
   // Ctrl + Enter też uruchamia
   code.addEventListener("keydown", e => {
