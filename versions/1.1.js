@@ -19,12 +19,27 @@ DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
   const small = text => String(text).toLowerCase();
 
   // Ekran rysujemy raz na klatkę przeglądarki, a nie po każdej zmianie obiektu
-  let dirty = false;
-  const redraw = () => {
-    if (dirty) return;
-    dirty = true;
-    requestAnimationFrame(() => { dirty = false; tv.draw(objects, background); });
+let dirty = false;
+let lastDraw = 0;
+const redraw = () => {
+  if (dirty) return;
+  dirty = true;
+
+  const draw = now => {
+    const delay = 1000 / 60 - (now - lastDraw);
+
+    if (delay > 1) {
+      setTimeout(() => requestAnimationFrame(draw), delay);
+      return;
+    }
+
+    dirty = false;
+    lastDraw = now;
+    tv.draw(objects, background);
   };
+
+  requestAnimationFrame(draw);
+};
 
   function color(name) {
     const found = COLORS[small(name)] || (/^#[0-9a-f]{3,6}$/i.test(name) ? name : null);
