@@ -17,7 +17,13 @@ DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
   const FIELDS = { "prostokąt": ["x", "y", "szer", "wys", "kolor"], "koło": ["x", "y", "r", "kolor"], napis: ["x", "y", "tekst", "kolor"] };
   const small = text => String(text).toLowerCase();
 
-  const redraw = () => tv.draw(objects, background);
+  // Ekran rysujemy raz na klatkę przeglądarki, a nie po każdej zmianie obiektu
+  let dirty = false;
+  const redraw = () => {
+    if (dirty) return;
+    dirty = true;
+    requestAnimationFrame(() => { dirty = false; tv.draw(objects, background); });
+  };
 
   function color(name) {
     const found = COLORS[small(name)] || (/^#[0-9a-f]{3,6}$/i.test(name) ? name : null);
@@ -211,11 +217,18 @@ DziadekScript["1.1"] = function (print, ask, clear, tv, radio) {
     return Number(result.toFixed(10));
   }
 
+  const formulas = new Map();
+
   // Liczy to, co w nawiasie lub po "="
   function value(source) {
     source = source.trim();
     if (/^dziadek_pyta\s*\(/.test(source)) throw new Error("dziadek_pyta używaj tak: zmiennum x = dziadek_pyta(\"pytanie\")");
-    const formula = compile(source);
+    // działanie czytamy tylko raz, potem bierzemy z pamięci
+    let formula = formulas.get(source);
+    if (formula === undefined) {
+      formula = compile(source);
+      if (formulas.size < 20000) formulas.set(source, formula);
+    }
     if (formula) return formula.run();
     if (/^["„”“'].*["”“']$/.test(source)) return source.slice(1, -1);
     throw new Error("nie rozumiem wartości \"" + source + "\"");
