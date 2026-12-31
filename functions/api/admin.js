@@ -1,5 +1,5 @@
 const DEFAULTS = {
-  author: "Twórca DziadekScript",
+  author: "Fabex",
   title: "DziadekScript",
   openSource: true
 };
