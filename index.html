@@ -68,11 +68,34 @@
     main { flex-direction: column; }
     section + section { border-left: 0; border-top: 1px solid #fff; }
   }
+
+  /* Kolorowanie składni edytora */
+  #siteByline { font-size: 12px; color: #999; margin-left: 4px; }
+  #highlight, #code { position: absolute; left: 36px; top: 0; right: 0; bottom: 0; width: calc(100% - 36px); height: 100%; margin: 0; padding: 12px 16px; border: 0; font: inherit; font-size: 16px; line-height: 24px; white-space: pre; tab-size: 2; overflow: auto; }
+  #highlight { z-index: 1; pointer-events: none; color: #ddd; background: #000; scrollbar-width: none; }
+  #highlight::-webkit-scrollbar { display: none; }
+  #code { z-index: 2; color: transparent; background: transparent; caret-color: #fff; -webkit-text-fill-color: transparent; }
+  #code::selection { background: rgba(100, 150, 255, .35); }
+  .tok-command { color: #5cc8ff; }
+  .tok-function { color: #d7a6ff; }
+  .tok-string { color: #a5e075; }
+  .tok-number { color: #ffb86c; }
+  .tok-comment { color: #777; font-style: italic; }
+  .tok-keyword { color: #ff79c6; }
+  .tok-variable { color: #f1fa8c; }
+  .tok-operator { color: #ff9f68; }
+  #admin { max-width: 720px; margin: 0 auto; width: 100%; }
+  #admin h3 { margin: 0 0 12px; }
+  #admin label { display: block; margin: 12px 0; }
+  #admin input[type=text], #admin input[type=password] { display: block; width: 100%; max-width: 480px; margin-top: 5px; background: #000; color: #fff; border: 1px solid #777; padding: 9px; font: inherit; }
+  #admin .admin-check { display: flex; align-items: center; gap: 8px; }
+  #admin .admin-error { color: #ff5555; min-height: 24px; }
+  #admin .admin-note { color: #999; font-size: 12px; margin: 8px 0; }
 </style>
 </head>
 <body>
 <header>
-  <h1><img src="dziadekscriptlogo.png" alt="DziadekScript"></h1>
+  <h1><img src="dziadekscriptlogo.png" alt="DziadekScript"><span id="siteByline"></span></h1>
 </header>
 <nav>
   <button data-page="program" aria-pressed="true">Programuj</button>
@@ -85,7 +108,7 @@
     <h2>Kod</h2>
     <div class="editor">
     <div id="numbers" aria-hidden="true"></div>
-    <textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Kod"></textarea>
+    <pre id="highlight" aria-hidden="true"></pre><textarea id="code" wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Kod"></textarea>
     <div id="hints" role="listbox" aria-label="Muzyka" hidden></div>
     </div>
   </section>
@@ -260,6 +283,25 @@ chomik kółko koniec</pre>
     <button id="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Kopiuj link</span></button>
     <button id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span>Wróć</span></button>
   </footer>
+</div>
+
+<div class="page" id="admin" hidden>
+  <h3>Panel administratora</h3>
+  <div id="adminLogin">
+    <p>To miejsce jest przeznaczone dla twórcy strony.</p>
+    <label>Hasło administratora<input id="adminPassword" type="password" autocomplete="current-password"></label>
+    <button id="adminLoginButton">Zaloguj</button>
+    <p class="admin-error" id="adminError" role="alert"></p>
+  </div>
+  <div id="adminEditor" hidden>
+    <label>Nazwa autora<input id="adminAuthor" type="text" maxlength="60"></label>
+    <label>Tytuł strony<input id="adminTitle" type="text" maxlength="60"></label>
+    <label class="admin-check"><input id="adminOpen" type="checkbox"> Open Source</label>
+    <p class="admin-note">Zmiany są zapisywane globalnie i będą widoczne dla wszystkich odwiedzających.</p>
+    <button id="adminSave">Zapisz zmiany</button>
+    <button id="adminLogout">Wyloguj</button>
+    <p class="admin-error" id="adminSaveStatus" role="status"></p>
+  </div>
 </div>
 <dialog id="dialog">
   <label>Autor (3–20 znaków)<input id="author" maxlength="20" autocomplete="nickname"></label>
@@ -805,6 +847,104 @@ chomik kółko koniec</pre>
       run();
     }
   });
+
+  // Kolorowanie składni DziadekScript
+  const highlight = $("highlight");
+  const COMMANDS = new Set(["przemów","czekaj","zmiennum","jeżeli","nie_lubi","chomik","dopóki","zjedz","wyrzygaj","odkurz","włącz_tv","wyłącz_tv","tło","stwórz","rogi","na_wierzch","usuń","idź","klatka","radio_włącz","radio_wyłącz"]);
+  const FUNCTIONS = new Set(["sin","cos","pierwiastek","hazard","klawisz","dotyka","dziadek_pyta","prostokąt","koło","napis","kształt"]);
+  const KEYWORDS = new Set(["koniec","true","false","null"]);
+  function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function paintCode() {
+    const source = code.value;
+    const pattern = /\/\/.*|#.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\b\\d+(?:[.,]\\d+)?\\b|[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*\\()|[\\p{L}_][\\p{L}\\p{N}_]*|[+\\-*\\/=<>!]+/gu;
+    let html = "", last = 0, match;
+    while ((match = pattern.exec(source))) {
+      html += escapeHtml(source.slice(last, match.index));
+      const token = match[0];
+      let cls = "";
+      if (token.startsWith("//") || token.startsWith("#")) cls = "tok-comment";
+      else if (/^("|' )/.test(token) || token.startsWith('"') || token.startsWith("'")) cls = "tok-string";
+      else if (/^\\d/.test(token)) cls = "tok-number";
+      else if (COMMANDS.has(token)) cls = "tok-command";
+      else if (FUNCTIONS.has(token)) cls = "tok-function";
+      else if (KEYWORDS.has(token)) cls = "tok-keyword";
+      else if (/^[+\\-*\\/=<>!]+$/.test(token)) cls = "tok-operator";
+      else if (/^[\\p{L}_]/u.test(token)) cls = "tok-variable";
+      html += cls ? '<span class="'+cls+'">'+escapeHtml(token)+'</span>' : escapeHtml(token);
+      last = pattern.lastIndex;
+    }
+    html += escapeHtml(source.slice(last));
+    highlight.innerHTML = html + (source.endsWith("\\n") ? " " : "");
+    highlight.scrollTop = code.scrollTop;
+    highlight.scrollLeft = code.scrollLeft;
+  }
+  code.addEventListener("input", paintCode);
+  code.addEventListener("scroll", () => { highlight.scrollTop = code.scrollTop; highlight.scrollLeft = code.scrollLeft; });
+  paintCode();
+
+  // Ustawienia strony i ukryty panel administratora
+  const defaultSiteSettings = { author: "Twórca DziadekScript", title: "DziadekScript", openSource: true };
+  let adminToken = sessionStorage.getItem("dziadek-admin-session") || "";
+  async function getSiteSettings() {
+    try {
+      const response = await fetch("/api/admin");
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const settings = { ...defaultSiteSettings, ...await response.json() };
+      document.title = settings.title;
+      $("siteByline").textContent = settings.author ? "by " + settings.author : "";
+      $("siteByline").title = settings.openSource ? "Open Source" : "Closed Source";
+      return settings;
+    } catch (error) { console.warn("Nie udało się pobrać ustawień strony:", error); return defaultSiteSettings; }
+  }
+  async function showAdminRoute() {
+    if (location.hash !== "#admin") return false;
+    closePlay();
+    document.querySelectorAll("nav, #program, .page, #play, #bar").forEach(el => { if (el.id !== "admin") el.hidden = true; });
+    $("admin").hidden = false;
+    if (adminToken) {
+      $("adminLogin").hidden = true;
+      $("adminEditor").hidden = false;
+      await fillAdminForm();
+    }
+    return true;
+  }
+  async function fillAdminForm() {
+    const settings = await getSiteSettings();
+    $("adminAuthor").value = settings.author || "";
+    $("adminTitle").value = settings.title || "";
+    $("adminOpen").checked = settings.openSource === true;
+  }
+  $("adminLoginButton").onclick = async () => {
+    $("adminError").textContent = "Sprawdzanie...";
+    try {
+      const response = await fetch("/api/admin", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",password:$("adminPassword").value})});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Nie udało się zalogować.");
+      adminToken = result.token;
+      sessionStorage.setItem("dziadek-admin-session", adminToken);
+      $("adminPassword").value = "";
+      $("adminLogin").hidden = true;
+      $("adminEditor").hidden = false;
+      $("adminError").textContent = "";
+      await fillAdminForm();
+    } catch (error) { $("adminError").textContent = error.message; }
+  };
+  $("adminPassword").addEventListener("keydown", e => { if (e.key === "Enter") $("adminLoginButton").click(); });
+  $("adminSave").onclick = async () => {
+    $("adminSaveStatus").textContent = "Zapisywanie...";
+    try {
+      const settings = {author:$("adminAuthor").value.trim(),title:$("adminTitle").value.trim(),openSource:$("adminOpen").checked};
+      const response = await fetch("/api/admin", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"save",token:adminToken,settings})});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Nie udało się zapisać.");
+      $("adminSaveStatus").textContent = "Zapisano globalnie!";
+      await getSiteSettings();
+    } catch (error) { $("adminSaveStatus").textContent = error.message; if (error.message.includes("sesja")) { adminToken = ""; sessionStorage.removeItem("dziadek-admin-session"); $("adminEditor").hidden = true; $("adminLogin").hidden = false; } }
+  };
+  $("adminLogout").onclick = () => { adminToken = ""; sessionStorage.removeItem("dziadek-admin-session"); $("adminEditor").hidden = true; $("adminLogin").hidden = false; $("adminError").textContent = ""; };
+  getSiteSettings();
+  window.addEventListener("hashchange", () => { if (location.hash === "#admin") showAdminRoute(); else if (!location.hash) { $("admin").hidden = true; document.querySelectorAll("nav, #program, #bar").forEach(el => el.hidden = false); } });
+  if (location.hash === "#admin") showAdminRoute();
 </script>
 </body>
 </html>
