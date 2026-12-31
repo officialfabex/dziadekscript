@@ -856,25 +856,25 @@ chomik kółko koniec</pre>
   function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
   function paintCode() {
     const source = code.value;
-    const pattern = /\/\/.*|#.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\b\\d+(?:[.,]\\d+)?\\b|[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*\\()|[\\p{L}_][\\p{L}\\p{N}_]*|[+\\-*\\/=<>!]+/gu;
+    const pattern = /\/\/.*|#.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:[.,]\d+)?\b|[\p{L}_][\p{L}\p{N}_]*(?=\s*\()|[\p{L}_][\p{L}\p{N}_]*|[+\-*\/=<>!]+/gu;
     let html = "", last = 0, match;
     while ((match = pattern.exec(source))) {
       html += escapeHtml(source.slice(last, match.index));
       const token = match[0];
       let cls = "";
       if (token.startsWith("//") || token.startsWith("#")) cls = "tok-comment";
-      else if (/^("|' )/.test(token) || token.startsWith('"') || token.startsWith("'")) cls = "tok-string";
-      else if (/^\\d/.test(token)) cls = "tok-number";
+      else if (token.startsWith('"') || token.startsWith("'")) cls = "tok-string";
+      else if (/^\d/.test(token)) cls = "tok-number";
       else if (COMMANDS.has(token)) cls = "tok-command";
       else if (FUNCTIONS.has(token)) cls = "tok-function";
       else if (KEYWORDS.has(token)) cls = "tok-keyword";
-      else if (/^[+\\-*\\/=<>!]+$/.test(token)) cls = "tok-operator";
-      else if (/^[\\p{L}_]/u.test(token)) cls = "tok-variable";
+      else if (/^[+\-*\/=<>!]+$/.test(token)) cls = "tok-operator";
+      else if (/^[\p{L}_]/u.test(token)) cls = "tok-variable";
       html += cls ? '<span class="'+cls+'">'+escapeHtml(token)+'</span>' : escapeHtml(token);
       last = pattern.lastIndex;
     }
     html += escapeHtml(source.slice(last));
-    highlight.innerHTML = html + (source.endsWith("\\n") ? " " : "");
+    highlight.innerHTML = html + (source.endsWith("\n") ? " " : "");
     highlight.scrollTop = code.scrollTop;
     highlight.scrollLeft = code.scrollLeft;
   }
