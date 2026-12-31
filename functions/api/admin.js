@@ -3,7 +3,6 @@ const DEFAULTS = {
   title: "DziadekScript",
   openSource: true
 };
-const SALT = "dziadekscript-admin-v1:";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -26,7 +25,7 @@ function fromBase64Url(value) {
 }
 async function verifyPassword(password, stored) {
   const [kind, rounds, salt, expected] = stored.split("$");
-  if (kind !== "pbkdf2" || !/^\\d+$/.test(rounds) || !/^[0-9a-f]{32}$/.test(salt) || !/^[0-9a-f]{64}$/.test(expected)) return false;
+  if (kind !== "pbkdf2" || !/^\d+$/.test(rounds) || !/^[0-9a-f]{32}$/.test(salt) || !/^[0-9a-f]{64}$/.test(expected)) return false;
   const keyMaterial = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:Uint8Array.from(salt.match(/../g), x => parseInt(x,16)), iterations:Number(rounds)}, keyMaterial, 256);
   const actual = [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2,"0")).join("");
