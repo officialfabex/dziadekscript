@@ -885,11 +885,21 @@ chomik kółko koniec</pre>
   // Ustawienia strony i ukryty panel administratora
   const defaultSiteSettings = { author: "Fabex", title: "DziadekScript", openSource: true };
   let adminToken = sessionStorage.getItem("dziadek-admin-session") || "";
+  async function readAdminJson(response) {
+    const raw = await response.text();
+    try { return JSON.parse(raw); }
+    catch {
+      throw new Error("API /api/admin zwróciło stronę zamiast JSON (HTTP " + response.status + "). Sprawdź wdrożenie Cloudflare Pages Functions.");
+    }
+  }
   async function getSiteSettings() {
     try {
-      const response = await fetch("/api/admin");
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      const settings = { ...defaultSiteSettings, ...await response.json() };
+      const response = await fetch("/api/admin", {cache:"no-store"});
+      if (!response.ok) {
+        const errorData = await readAdminJson(response);
+        throw new Error(errorData.error || "HTTP " + response.status);
+      }
+      const settings = { ...defaultSiteSettings, ...await readAdminJson(response) };
       document.title = settings.title;
       $("siteByline").textContent = (settings.author ? "by " + settings.author : "") + (settings.openSource ? " · Open Source" : " · Closed Source");
       $("siteByline").title = settings.openSource ? "Open Source" : "Closed Source";
@@ -918,7 +928,7 @@ chomik kółko koniec</pre>
     $("adminError").textContent = "Sprawdzanie...";
     try {
       const response = await fetch("/api/admin", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",password:$("adminPassword").value})});
-      const result = await response.json();
+      const result = await readAdminJson(response);
       if (!response.ok) throw new Error(result.error || "Nie udało się zalogować.");
       adminToken = result.token;
       sessionStorage.setItem("dziadek-admin-session", adminToken);
