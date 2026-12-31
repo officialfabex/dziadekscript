@@ -891,7 +891,7 @@ chomik kółko koniec</pre>
       if (!response.ok) throw new Error("HTTP " + response.status);
       const settings = { ...defaultSiteSettings, ...await response.json() };
       document.title = settings.title;
-      $("siteByline").textContent = settings.author ? "by " + settings.author : "";
+      $("siteByline").textContent = (settings.author ? "by " + settings.author : "") + (settings.openSource ? " · Open Source" : " · Closed Source");
       $("siteByline").title = settings.openSource ? "Open Source" : "Closed Source";
       return settings;
     } catch (error) { console.warn("Nie udało się pobrać ustawień strony:", error); return defaultSiteSettings; }
