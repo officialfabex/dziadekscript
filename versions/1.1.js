@@ -16,23 +16,39 @@ window.DziadekScript = window.DziadekScript || {};
     return user + "/" + (location.pathname.split("/").filter((part, i, all) => part && (i < all.length - 1 || !part.includes(".")))[0] || location.hostname);
   }
 
-  // Z prywatnego repozytorium strona nie pobierze listy, więc dopisuj tu nazwy nowych plików
-  const SOUNDS = ["Bee Hunter - Apoplexy.mp3"];
-  const builtIn = () => SOUNDS.map(name => ({ name, url: "sounds/" + encodeURIComponent(name) }));
+  // Lista awaryjna pozwala odtwarzać znane pliki od razu, bez czekania na GitHub API.
+  // Dzięki temu pierwsze radio_włącz() nie traci aktywacji kliknięcia przez opóźnienie sieci.
+  const SOUNDS = [
+    "Bee Hunter - Apoplexy.mp3",
+    "Buckshot Roulette  - 70K.mp3",
+    "Buckshot Roulette - Monochrome LCD.mp3",
+    "MaelouX - Nuke Powder.mp3",
+    "Батько наш - Бандера - ROMAX & Макс Міщенко.mp3"
+  ];
+  const soundUrl = name => "https://raw.githubusercontent.com/" + repository() + "/main/sounds/" + encodeURIComponent(name);
+  const builtIn = () => SOUNDS.map(name => ({ name, url: soundUrl(name) }));
 
-  let soundList; // lista plików, pobierana raz
-  function sounds() {
-    soundList ??= (async () => {
-      const repo = repository();
-      if (!repo) throw new Error("nie wiem, z którego repozytorium brać muzykę");
-      const response = await fetch("https://api.github.com/repos/" + repo + "/contents/sounds");
-      if (!response.ok) throw new Error("nie mogę odczytać folderu sounds");
-      return (await response.json())
-        .filter(file => file.type === "file" && /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i.test(file.name))
-        .map(file => ({ name: file.name, url: file.download_url }));
-    })();
-    // gdy GitHub nie odda listy, bierzemy tę wpisaną wyżej
-    return soundList.catch(() => { soundList = undefined; return builtIn(); });
+  let soundList; // zapamiętujemy tylko poprawnie pobraną listę
+  async function sounds() {
+    if (soundList) return soundList;
+    const repo = repository();
+    if (!repo) return builtIn();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const response = await fetch("https://api.github.com/repos/" + repo + "/contents/sounds", { cache: "no-cache" });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const files = await response.json();
+        if (!Array.isArray(files)) throw new Error("nieprawidłowa lista plików");
+        const remote = files
+          .filter(file => file.type === "file" && /\.(mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i.test(file.name))
+          .map(file => ({ name: file.name, url: soundUrl(file.name) }));
+        soundList = [...builtIn(), ...remote.filter(file => !SOUNDS.includes(file.name))];
+        return soundList;
+      } catch {
+        if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 350));
+      }
+    }
+    return builtIn();
   }
 
   DziadekScript.sounds = sounds;
@@ -51,7 +67,10 @@ DziadekScript["1.1"] = function (print, ask, clear, getOutput) {
   const radio = {
     async on(name) {
       const myRun = radioRun;
-      const file = (await sounds()).find(f => sameSound(f.name, name));
+      // Najpierw szukamy w lokalnej liście — bez await, żeby play() nadal był
+      // bezpośrednio związany z kliknięciem Uruchom.
+      let file = builtIn().find(f => sameSound(f.name, name));
+      if (!file) file = (await sounds()).find(f => sameSound(f.name, name));
       if (!file) throw new Error("w folderze sounds nie ma \"" + name + "\"");
       if (myRun !== radioRun || playingSounds.has(file.name)) return;
       const audio = new Audio(file.url);
