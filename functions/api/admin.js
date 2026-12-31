@@ -24,9 +24,13 @@ function fromBase64Url(value) {
   const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
   return Uint8Array.from(binary, c => c.charCodeAt(0));
 }
-async function sha256(value) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+async function verifyPassword(password, stored) {
+  const [kind, rounds, salt, expected] = stored.split("$");
+  if (kind !== "pbkdf2" || !/^\\d+$/.test(rounds) || !/^[0-9a-f]{32}$/.test(salt) || !/^[0-9a-f]{64}$/.test(expected)) return false;
+  const keyMaterial = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:Uint8Array.from(salt.match(/../g), x => parseInt(x,16)), iterations:Number(rounds)}, keyMaterial, 256);
+  const actual = [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2,"0")).join("");
+  return actual === expected;
 }
 async function sign(value, secret) {
   const key = await crypto.subtle.importKey(
@@ -74,8 +78,7 @@ export async function onRequest({ request, env }) {
     if (typeof body.password !== "string" || body.password.length > 200) {
       return json({ error: "Nieprawidłowe hasło." }, 401);
     }
-    const candidate = await sha256(SALT + body.password);
-    if (candidate !== env.ADMIN_PASSWORD_HASH) {
+    if (!await verifyPassword(body.password, env.ADMIN_PASSWORD_HASH)) {
       return json({ error: "Nieprawidłowe hasło." }, 401);
     }
     return json({ token: await makeToken(env.ADMIN_SESSION_SECRET) });
